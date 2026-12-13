@@ -13,7 +13,7 @@ exec 9>"$root/.mrh-deploy.lock"
 flock -n 9 || { echo "Another rollout is active" >&2; exit 1; }
 base=(docker compose -p mrh-pdf-hub --project-directory "$root" --env-file "$root/.env" -f "$root/compose.yaml")
 services=(engine api worker housekeeping)
-for service in "${services[@]}" mongo redis proxy; do
+for service in "${services[@]}" redis proxy; do
     id=$("${base[@]}" ps -q "$service")
     test -n "$id"
     [[ $(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id") == "$root" ]]

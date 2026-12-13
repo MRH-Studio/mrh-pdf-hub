@@ -1,6 +1,12 @@
 # MRH PDF Hub verification
 
-## Scope and evidence
+## Atlas-only change
+
+The base checkout is `5badb9f4a0b9b31d18791e7f93d661350742f969`. The original main CI run succeeded and the Security stack test failed after container recreation. The hosted log shows the proxy restarted and the second readiness probe timed out 90 seconds later. The validator retained a dynamically allocated host port across the restart and discarded individual errors. Nginx also resolved its literal API upstream only at startup. The new validator re-discovers the published listener, tests backend recovery before restarting the proxy and captures redacted service logs on failure. The independent Linux proxy test records published ports on both sides of the restart. [Original Security failure](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49075007528)
+
+The application now requires Atlas. Compose no longer provisions or mounts a local MongoDB server or keyfile. Existing data and historical archive files remain in place. The schema, TTL indexes and transactions retain their existing definitions. The cloud-only release requires a dedicated Atlas test account and a separately rehearsed production cutover. Earlier local replica-set results below are historical.
+
+## Historical scope and evidence
 
 The supplied directory arrived without Git metadata. A local repository now exists on `main` with no remote and no historical commit. Git cannot identify the old 33-file diff from this snapshot. The verification used the existing source, temporary databases, generated files and test identities.
 

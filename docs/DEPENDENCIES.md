@@ -10,7 +10,7 @@ Primary Python dependency versions used for local verification are recorded in `
 | LibreOffice and Tesseract | Headless Office import and local OCR. The Linux image installs English and Hindi language data and redistributable fonts. Review the notices of the exact distribution. [LibreOffice licenses](https://www.libreoffice.org/about-us/licenses/) |
 | veraPDF Greenfield CLI and Java | Validate every generated PDF/A-2b. The build verifies the pinned release archive checksum. Preserve upstream license files and notices when redistributing the engine image. [veraPDF project](https://verapdf.org/home/) |
 | pyHanko, cryptography, Argon2 and PyJWT | Certificate signing, offline verification, authenticated encryption, password hashing and Cloudflare JWT validation. |
-| MongoDB Community Server and MongoDB Database Tools | Self-hosted replica set and logical backups. Review the Server Side Public License and the Database Tools distribution terms for the intended deployment. [MongoDB licensing](https://www.mongodb.com/legal/licensing/server-side-public-license) |
+| MongoDB Atlas and Database Tools | Hosted application database, scoped logical backups and isolated restore. The backup image copies only the tools binaries. |
 | Redis 7.4 | Internal queue notifications and persistence. Review the licenses for this exact release before redistributing or offering a hosted service. [Redis licensing](https://redis.io/legal/licenses/) |
 | Nginx and cloudflared | Private reverse proxy and optional production Tunnel connector. The Tunnel token, Access issuer and audience belong to the owner. |
 | DM Sans | Bundled local Latin variable font. Its SIL Open Font License is included in [the asset notice](../web/assets/DM-Sans-LICENSE.txt). |

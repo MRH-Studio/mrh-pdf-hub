@@ -6,12 +6,15 @@ import http.cookiejar
 import io
 import json
 import os
+import re
 import secrets
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
 import urllib.request
+from contextlib import ExitStack
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,7 +35,15 @@ def main():
             "The runtime check requires a disposable Linux Docker host and root to prepare temporary bind mounts."
         )
     project = "mrh-check-" + secrets.token_hex(6)
-    with tempfile.TemporaryDirectory(prefix=project) as temporary:
+    with ExitStack() as resources:
+        temporary = resources.enter_context(tempfile.TemporaryDirectory(prefix=project))
+        if args.config_only:
+            uri = "mongodb+srv://fixture:fixture@config.mongodb.net/mrh_ci"
+        else:
+            sys.path.insert(0, str(ROOT))
+            from deploy.atlas_sandbox import sandbox
+
+            uri, database = resources.enter_context(sandbox("stack"))
         scratch = Path(temporary).resolve()
         data = scratch / "data"
         compose = scratch / "compose.yaml"
@@ -51,13 +62,8 @@ def main():
             PUBLIC_ORIGIN="http://127.0.0.1",
             DATA_KEY=base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
         )
-        for name in (
-            "MONGO_ROOT_PASSWORD",
-            "MONGO_BACKUP_PASSWORD",
-            "MONGO_APP_PASSWORD",
-            "REDIS_PASSWORD",
-        ):
-            env[name] = secrets.token_hex(24)
+        env["MONGO_URI"] = uri
+        env["REDIS_PASSWORD"] = secrets.token_hex(24)
         for name in (
             "OWNER_EMAIL",
             "SMTP_USER",
@@ -115,10 +121,10 @@ def main():
             and services["engine"]["read_only"]
         )
         assert services["engine"]["tmpfs"] == ["/tmp:size=512m,mode=1777"]
-        for name in ("mongo", "redis", "engine", "worker", "api"):
+        for name in ("redis", "engine", "worker", "api"):
             assert int(services[name]["mem_limit"]) > 0
         assert float(services["engine"]["cpus"]) > 0 and int(services["engine"]["pids_limit"]) > 0
-        for name in ("worker", "housekeeping", "engine", "api", "redis", "mongo"):
+        for name in ("worker", "housekeeping", "engine", "api", "redis"):
             assert services[name]["healthcheck"]["test"]
         assert cfg["name"] == project and cfg["networks"]["private"]["internal"]
         assert all(DATA not in str(s.get("volumes", [])) for s in services.values())
@@ -144,9 +150,12 @@ def main():
         logo.chmod(0o444)
         try:
             invoke("up", "--build", "--wait", "--wait-timeout", "240")
-            origin = (
-                "http://" + invoke("port", "proxy", "8080", capture=True).stdout.strip()
-            )
+            def proxy_origin():
+                address = invoke("port", "proxy", "8080", capture=True).stdout.strip()
+                print("Current proxy listener", address, flush=True)
+                return "http://" + address
+
+            origin = proxy_origin()
             browser = urllib.request.build_opener(
                 urllib.request.ProxyHandler({}),
                 urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
@@ -216,26 +225,31 @@ def main():
             original = get(path + "/download")
             assert PdfReader(io.BytesIO(original)).pages[0].rotation == 90
             invoke("stop", "backup")
-            invoke("run", "--rm", "--no-deps", "backup", "--once")
-            archive = max((data / "Backups/MongoDB").glob("mongo-*.archive.gz"))
-            subprocess.run(
-                ["bash", str(ROOT / "deploy/restore-check.sh"), str(archive)],
-                check=True,
-            )
-            # The bind mounts and random proxy port need to survive the test. Keep the proxy container.
+            invoke("run", "--rm", "--no-deps", "backup", "once")
+            archive = max((data / "Backups/MongoDB").glob("atlas-*.archive.gz"))
+            target, restored = resources.enter_context(sandbox("stack_restore"))
+            env["MONGO_URI"] = target
+            try:
+                invoke("run", "--rm", "--no-deps", "backup", "restore", "--archive", "/backups/" + archive.name,
+                       "--source", database.name)
+                assert restored.jobs.find_one({"_id": job_id})["state"] == "done"
+            finally:
+                env["MONGO_URI"] = uri
             invoke(
                 "up",
                 "-d",
                 "--no-deps",
                 "--force-recreate",
                 "--wait",
-                "mongo",
                 "redis",
                 "api",
                 "worker",
                 "engine",
             )
+            # Exercise backend DNS refresh with the proxy still running.
+            wait_ready()
             invoke("restart", "proxy")
+            origin = proxy_origin()
             wait_ready()
             assert original == get(path + "/download")
             assert get("/assets/brand.png") == branding
@@ -255,6 +269,17 @@ def main():
             print(
                 "Redis, isolated worker, persistence after recreation, backup and isolated restore passed."
             )
+        except BaseException:
+            # Do not dump inspect/config/environment or upload credential-bearing logs.
+            for args_log in (("ps", "--all"), ("logs", "--no-color", "--tail", "60",
+                                             "proxy","api","worker","engine","redis","migrate","backup")):
+                output = subprocess.run([*command,*args_log], env=env, capture_output=True, text=True, check=False)
+                safe = re.sub(r"mongodb(?:\+srv)?://\S+", "[REDACTED URI]", output.stdout+output.stderr)
+                for key in ("MONGO_URI","REDIS_PASSWORD","DATA_KEY","ATLAS_TEST_URI"):
+                    if env.get(key):
+                        safe = safe.replace(env[key], "[REDACTED]")
+                print(safe, file=sys.stderr)
+            raise
         finally:
             invoke("down")
 

@@ -18,5 +18,9 @@ ENV VERAPDF_CLI=/opt/verapdf/bin/cli-1.30.4.jar
 RUN python -m zipfile -e /tmp/validator.zip /tmp/validator-installer && java -Djava.awt.headless=true -jar /tmp/validator-installer/*/*.jar /tmp/validator-install.xml && test -x /opt/verapdf/verapdf && rm -rf /tmp/validator-installer /tmp/validator.zip /tmp/validator-install.xml
 USER 10001:10001
 CMD ["python","-m","app.engine_server"]
+FROM mongo:8.0-jammy AS database-tools
+FROM base AS backup
+COPY --from=database-tools /usr/bin/mongodump /usr/bin/mongorestore /usr/local/bin/
+RUN mongodump --version && mongorestore --version
 FROM base AS server
 CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--no-access-log","--no-proxy-headers"]

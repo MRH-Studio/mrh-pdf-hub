@@ -6,21 +6,18 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi import HTTPException
-from pymongo import MongoClient
 from redis import Redis
+
+from .atlas import connect, settings
 
 BASE = Path(__file__).resolve().parent.parent
 WEB = BASE / "web"
 ROOT = Path(os.getenv("DATA_ROOT", BASE / ".private")).resolve()
 CATALOG = {t["slug"]: t for t in json.loads((WEB / "catalog.json").read_text("utf-8"))}
 ORIGIN = os.getenv("PUBLIC_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
-mongo = MongoClient(
-    os.getenv("MONGO_URI", "mongodb://127.0.0.1:27017/?replicaSet=rs0"),
-    connect=False,
-    tz_aware=True,
-    serverSelectionTimeoutMS=2500,
-)
-db = mongo["mrh_pdf_hub"]
+atlas_uri, database_name = settings()
+mongo = connect(atlas_uri)
+db = mongo[database_name]
 queue = Redis.from_url(
     os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0"),
     socket_connect_timeout=3,

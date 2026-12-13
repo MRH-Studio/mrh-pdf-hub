@@ -4,9 +4,9 @@ sudo apt-get update -qq
 sudo apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress tesseract-ocr-eng tesseract-ocr-hin tesseract-ocr default-jre-headless fonts-liberation icc-profiles-free
 bin="$RUNNER_TEMP/mrh-native"
 mkdir -p "$bin"
-mongo=$(docker create mongo:8.0-noble)
+mongo=$(docker create mongo:8.0-jammy)
 trap 'docker rm "$mongo" >/dev/null' EXIT
-for tool in mongod mongodump mongorestore; do
+for tool in mongodump mongorestore; do
     docker cp -L "$mongo:/usr/bin/$tool" "$bin/$tool"
     "$bin/$tool" --version >/dev/null
 done

@@ -4,7 +4,7 @@ The checkout contains five workflows. CI and Security run on pull requests into 
 
 | Workflow | Required evidence |
 | --- | --- |
-| CI | Node 24 installs the npm lockfile, lints the existing browser modules, checks their types and packages the static frontend. Python 3.12 installs the pinned requirements, runs Ruff and executes the entire test suite. Pytest starts a temporary MongoDB replica set and restore target. Redis runs as a job service. Chromium, LibreOffice, Tesseract, Java and the pinned veraPDF CLI run on Linux. Missing mandatory tests, skips and nonzero commands fail the check. |
+| CI | Node 24 installs the npm lockfile, lints the existing browser modules, checks their types and packages the static frontend. Python 3.12 installs the pinned requirements, runs Ruff and executes the entire test suite. Pytest leases dedicated Atlas suite and restore namespaces. Redis runs as a job service. Chromium, LibreOffice, Tesseract, Java and the pinned veraPDF CLI run on Linux. Missing mandatory tests, skips and nonzero commands fail the check. |
 | Security | Audits the installed Python dependency graph and npm lockfile. Gitleaks scans Git history with redacted output. The Security gate requires the dependency and container jobs to succeed. |
 | Docker validation | Builds server and engine targets locally, checks both Compose profiles, exercises a temporary Linux stack, verifies a private download after service recreation, runs a database dump/restore and scans application and infrastructure images. High or critical image findings fail the job. |
 | Deploy | Accepts a manual dispatch from main. Looks up successful CI and Security **push runs for the exact commit** before entering the production environment. One production rollout runs at a time. |
@@ -68,3 +68,7 @@ An authorized owner creates and protects the version tag on a commit with succes
 The CI artifact can include frontend lint/type/build logs, Ruff and workflow diagnostics, a pytest log, JUnit tracebacks and a short gate status file. A command that fails inside the logging helper still fails the job. Installation steps use the standard GitHub job log. The private artifact expires after three days.
 
 Run `npm ci --ignore-scripts`, `npm run lint`, `npm run typecheck`, `npm run build`, `ruff check app deploy tests`, and `actionlint` from the repository root. Run Bash syntax validation on every deployment script. Set `MRH_INTEGRATION=1` for pytest and install the native dependencies listed in the deployment guide. On a disposable Linux Docker host run `sudo .venv/bin/python deploy/validate_stack.py`. The [verification report](VERIFICATION.md) records actual local execution and outstanding remote checks.
+
+### Cloud integration credential
+
+Set `ATLAS_TEST_URI` only in the reviewed `atlas-integration` GitHub environment. Restrict branches and require approval before running changed code with credentials. Use database-specific test roles and approved runner network access as described in [deployment](DEPLOYMENT.md). Fork and Dependabot PRs do not receive this credential. Missing access fails the mandatory cloud gate with BLOCKED. The native document tests, Docker image builds, scanner and independent proxy recovery probe can run without Atlas. The six production SSH secrets remain separate.

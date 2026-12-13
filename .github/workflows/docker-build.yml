@@ -17,6 +17,8 @@ jobs:
           python-version: '3.12'
       - run: bash deploy/ci-tool.sh trivy
       - name: Validate both profiles using throwaway credentials
+        env:
+          MONGO_URI: mongodb+srv://fixture:fixture@config.mongodb.net/mrh_ci
         run: |
           python deploy/init_env.py
           docker compose --profile production config --quiet
@@ -25,17 +27,37 @@ jobs:
       - name: Build and inspect local images
         run: |
           docker build --target server -t mrh-ci:server .
+          docker build --target backup -t mrh-ci:backup .
           docker build --target engine -t mrh-ci:engine .
           docker run --rm --network none mrh-ci:engine sh -ec 'soffice --version; tesseract --list-langs | grep -Fx hin; java -jar "$VERAPDF_CLI" --version'
-      - name: Exercise the isolated stack and recovery
-        run: |
-          python -m venv "$RUNNER_TEMP/stack-env"
-          "$RUNNER_TEMP/stack-env/bin/pip" install "$(grep '^pypdf\[' requirements.txt)"
-          sudo "$RUNNER_TEMP/stack-env/bin/python" deploy/validate_stack.py
+      - name: Verify host port and Docker DNS recovery
+        run: bash deploy/check-proxy.sh
       - name: Scan application and infrastructure images
+        env:
+          MONGO_URI: mongodb+srv://fixture:fixture@config.mongodb.net/mrh_ci
         run: |
           mapfile -t images < <(docker compose --profile production config --images)
-          for image in mrh-ci:server mrh-ci:engine "${images[@]}"; do
+          rc=0
+          for image in mrh-ci:server mrh-ci:engine mrh-ci:backup "${images[@]}"; do
             case "$image" in mrh-pdf-hub-*) continue;; esac
-            trivy image --no-progress --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$image"
+            trivy image --no-progress --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$image" || rc=1
           done
+          exit "$rc"
+  recovery:
+    name: Atlas stack and recovery
+    runs-on: ubuntu-24.04
+    environment: atlas-integration
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with: {python-version: '3.12'}
+      - name: Exercise the isolated stack and recovery
+        env:
+          ATLAS_TEST_URI: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.ATLAS_TEST_URI || '' }}
+        run: |
+          test -n "$ATLAS_TEST_URI" || { echo "::error::BLOCKED - dedicated Atlas test credential is unavailable"; exit 1; }
+          python -m venv "$RUNNER_TEMP/stack-env"
+          "$RUNNER_TEMP/stack-env/bin/pip" install -r requirements.txt
+          sudo --preserve-env=ATLAS_TEST_URI "$RUNNER_TEMP/stack-env/bin/python" deploy/validate_stack.py

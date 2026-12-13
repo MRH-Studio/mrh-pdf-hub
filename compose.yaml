@@ -15,7 +15,7 @@ x-app: &app
     CF_ACCESS_AUDIENCE: ${CF_ACCESS_AUDIENCE:-}
     ADMIN_EMAILS: ${ADMIN_EMAILS:-}
     TRUST_TUNNEL_CLIENT_IP: ${TRUST_TUNNEL_CLIENT_IP:-0}
-    MONGO_URI: mongodb://mrh_app:${MONGO_APP_PASSWORD:?Generate local secrets}@mongo:27017/mrh_pdf_hub?replicaSet=rs0
+    MONGO_URI: ${MONGO_URI:?Set the Atlas connection URI}
     REDIS_URL: redis://:${REDIS_PASSWORD:?Generate local secrets}@redis:6379/0
     ENGINE_SOCKET: /ipc/engine.sock
   init: true
@@ -36,37 +36,8 @@ x-app: &app
     - /home/mrh123/data/Project-2/Logs:/data/mrh/Logs
     - /home/mrh123/data/Project-2/Config/ipc:/ipc
   depends_on:
-    database-init: {condition: service_completed_successfully}
     redis: {condition: service_healthy}
 services:
-  mongo:
-    image: mongo:8.0
-    command: [mongod, --replSet, rs0, --bind_ip_all, --keyFile, /run/keyfile, --wiredTigerCacheSizeGB, "0.4"]
-    restart: unless-stopped
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: mrh_root
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Generate local secrets}
-    volumes:
-      - /home/mrh123/data/Project-2/Database/MongoDB:/data/db
-      - /home/mrh123/data/Project-2/Config/mongo-keyfile:/run/keyfile:ro
-    networks: [private]
-    mem_limit: 1300m
-    healthcheck:
-      test: ["CMD","mongosh","--quiet","--eval","db.adminCommand({ping:1}).ok"]
-      interval: 10s
-      timeout: 6s
-      retries: 20
-  database-init:
-    image: mongo:8.0
-    depends_on: {mongo: {condition: service_healthy}}
-    networks: [private]
-    environment:
-      MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
-      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD}
-      MONGO_BACKUP_PASSWORD: ${MONGO_BACKUP_PASSWORD:?Generate local secrets}
-    volumes: [./deploy/init-mongo.js:/init-mongo.js:ro]
-    command: ["mongosh","--quiet","mongodb://mongo:27017/admin?directConnection=true","/init-mongo.js"]
-    restart: "no"
   redis:
     image: redis:7.4-alpine
     user: "999:999"
@@ -146,16 +117,18 @@ services:
     networks: [ingress]
     restart: unless-stopped
   backup:
-    image: mongo:8.0
-    networks: [private]
-    depends_on: {database-init: {condition: service_completed_successfully}}
-    environment: {MONGO_BACKUP_PASSWORD: "${MONGO_BACKUP_PASSWORD}"}
+    build: {context: ., target: backup}
+    networks: [outbound]
+    environment: {MONGO_URI: "${MONGO_URI:?Set the Atlas connection URI}"}
     volumes:
       - /home/mrh123/data/Project-2/Backups/MongoDB:/backups
-      - ./deploy/backup.sh:/backup.sh:ro
     user: "10001:10001"
-    entrypoint: [bash,/backup.sh]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    entrypoint: [python, -m, app.atlas_archive]
+    command: [schedule]
     restart: unless-stopped
+
 networks:
   private: {internal: true}
   ingress: {}

@@ -16,9 +16,6 @@ make_private() {
         test "$(stat -c %u "$path")" = "${owner%:*}" || { echo "Review existing ownership: $path"; exit 1; }
     fi
 }
-make_private Database/MongoDB 999:999
 make_private Database/Redis 999:999
 for dir in Users PDF Payments Receipts Workflows Support Branding Config Logs Backups/MongoDB; do make_private "$dir" 10001:10001; done
 for dir in PDF/Guest PDF/Users Payments/payment-qr Support/Attachments Config/ipc Logs/Application Logs/Security Logs/Workers; do make_private "$dir" 10001:10001; done
-key="$root/Config/mongo-keyfile"
-if [[ ! -e "$key" ]]; then openssl rand -base64 550 > "$key"; chown 999:999 "$key"; chmod 400 "$key"; fi

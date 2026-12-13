@@ -1,14 +1,7 @@
 import os
-import shutil
-import socket
-import subprocess
-import time
-from pathlib import Path
 
 import pytest
 from cryptography.fernet import Fernet
-from pymongo import MongoClient
-from pymongo.errors import PyMongoError
 from reportlab.pdfgen.canvas import Canvas
 
 
@@ -26,68 +19,14 @@ def pdf(tmp_path):
 
 @pytest.fixture(scope="session")
 def database(tmp_path_factory):
+    from deploy.atlas_sandbox import sandbox
+
     if not os.getenv("MRH_INTEGRATION"):
-        pytest.skip(
-            "Set MRH_INTEGRATION=1 to launch an isolated real MongoDB replica set."
-        )
-    mongo_bin = (
-        os.getenv("MONGOD_BIN")
-        or shutil.which("mongod")
-        or next(iter(Path(".private/test-binaries").glob("**/mongod.exe")), None)
-    )
-    assert mongo_bin, "Install mongod or configure MONGOD_BIN."
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
+        pytest.skip("Set MRH_INTEGRATION=1 and ATLAS_TEST_URI for isolated Atlas testing.")
     root = tmp_path_factory.mktemp("mrh-services")
-    dbpath = root / "db"
-    dbpath.mkdir()
-    logfile = (root / "mongod.log").open("wb")
-    proc = subprocess.Popen(
-        [
-            str(mongo_bin),
-            "--dbpath",
-            str(dbpath),
-            "--port",
-            str(port),
-            "--replSet",
-            "testset",
-            "--bind_ip",
-            "127.0.0.1",
-            "--oplogSize",
-            "64",
-            "--wiredTigerCacheSizeGB",
-            "0.25",
-        ],
-        stdout=logfile,
-        stderr=subprocess.STDOUT,
-    )
-    direct = MongoClient(
-        f"mongodb://127.0.0.1:{port}/?directConnection=true",
-        serverSelectionTimeoutMS=1000,
-    )
-    patch = pytest.MonkeyPatch()
-    try:
-        for _ in range(45):
-            if proc.poll() is not None:
-                raise RuntimeError(
-                    (root / "mongod.log").read_text(errors="replace")[-2200:]
-                )
-            try:
-                direct.admin.command("ping")
-                break
-            except PyMongoError:
-                time.sleep(0.25)
-        direct.admin.command(
-            "replSetInitiate",
-            {"_id": "testset", "members": [{"_id": 0, "host": f"127.0.0.1:{port}"}]},
-        )
-        for _ in range(90):
-            if direct.admin.command("hello").get("isWritablePrimary"):
-                break
-            time.sleep(0.3)
+    with sandbox("suite") as (uri, _), pytest.MonkeyPatch.context() as patch:
         for k, v in {
-            "MONGO_URI": f"mongodb://127.0.0.1:{port}/?replicaSet=testset",
+            "MONGO_URI": uri,
             "DATA_ROOT": str(root / "data"),
             "DATA_KEY": Fernet.generate_key().decode(),
             "SMTP_USER": "test@example.invalid",
@@ -103,12 +42,6 @@ def database(tmp_path_factory):
 
         migrate()
         yield db
-    finally:
-        direct.close()
-        proc.terminate()
-        proc.wait(timeout=30)
-        logfile.close()
-        patch.undo()
 
 
 @pytest.fixture
