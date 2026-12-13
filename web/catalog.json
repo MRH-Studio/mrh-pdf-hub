@@ -1,0 +1,398 @@
+[
+  {
+    "slug": "merge-pdf",
+    "name": "Merge PDF",
+    "category": "Organize",
+    "icon": "layers",
+    "color": "blue",
+    "description": "Combine multiple PDFs into one.",
+    "premium": false
+  },
+  {
+    "slug": "split-pdf",
+    "name": "Split PDF",
+    "category": "Organize",
+    "icon": "split",
+    "color": "purple",
+    "description": "Split a PDF into separate files.",
+    "premium": false
+  },
+  {
+    "slug": "compress-pdf",
+    "name": "Compress PDF",
+    "category": "Compress",
+    "icon": "compress",
+    "color": "green",
+    "description": "Reduce PDF file size easily.",
+    "premium": false
+  },
+  {
+    "slug": "remove-pages",
+    "name": "Remove Pages",
+    "category": "Organize",
+    "icon": "minus",
+    "color": "pink",
+    "description": "Delete selected pages from your PDF.",
+    "premium": false
+  },
+  {
+    "slug": "extract-pages",
+    "name": "Extract Pages",
+    "category": "Organize",
+    "icon": "copy",
+    "color": "blue",
+    "description": "Export a selection of pages.",
+    "premium": false
+  },
+  {
+    "slug": "organize-pdf",
+    "name": "Organize PDF",
+    "category": "Organize",
+    "icon": "grid",
+    "color": "green",
+    "description": "Reorder pages in your document.",
+    "premium": false
+  },
+  {
+    "slug": "rotate-pdf",
+    "name": "Rotate PDF",
+    "category": "Edit",
+    "icon": "rotate",
+    "color": "blue",
+    "description": "Turn individual pages to the correct orientation.",
+    "premium": false
+  },
+  {
+    "slug": "jpg-to-pdf",
+    "name": "JPG to PDF",
+    "category": "Convert",
+    "icon": "image",
+    "color": "purple",
+    "description": "Turn JPG and PNG images into a PDF.",
+    "premium": false
+  },
+  {
+    "slug": "pdf-to-jpg",
+    "name": "PDF to JPG",
+    "category": "Convert",
+    "icon": "image",
+    "color": "purple",
+    "description": "Export each page as a JPG image.",
+    "premium": false
+  },
+  {
+    "slug": "word-to-pdf",
+    "name": "Word to PDF",
+    "category": "Convert",
+    "icon": "W",
+    "color": "blue",
+    "description": "Convert a Word document to PDF.",
+    "premium": false
+  },
+  {
+    "slug": "excel-to-pdf",
+    "name": "Excel to PDF",
+    "category": "Convert",
+    "icon": "X",
+    "color": "green",
+    "description": "Convert a spreadsheet to PDF.",
+    "premium": false
+  },
+  {
+    "slug": "powerpoint-to-pdf",
+    "name": "PowerPoint to PDF",
+    "category": "Convert",
+    "icon": "P",
+    "color": "orange",
+    "description": "Turn presentation slides into PDF.",
+    "premium": false
+  },
+  {
+    "slug": "add-watermark",
+    "name": "Add Watermark",
+    "category": "Edit",
+    "icon": "drop",
+    "color": "blue",
+    "description": "Add your own text or image watermark.",
+    "premium": false
+  },
+  {
+    "slug": "page-numbers",
+    "name": "Page Numbers",
+    "category": "Edit",
+    "icon": "number",
+    "color": "purple",
+    "description": "Insert page numbers in your document.",
+    "premium": false
+  },
+  {
+    "slug": "pdf-to-word",
+    "name": "PDF to Word",
+    "category": "Convert",
+    "icon": "W",
+    "color": "blue",
+    "description": "Export editable text and tables to Word.",
+    "premium": true
+  },
+  {
+    "slug": "pdf-to-excel",
+    "name": "PDF to Excel",
+    "category": "Convert",
+    "icon": "X",
+    "color": "green",
+    "description": "Extract tables and text to Excel.",
+    "premium": true
+  },
+  {
+    "slug": "pdf-to-powerpoint",
+    "name": "PDF to PPT",
+    "category": "Convert",
+    "icon": "P",
+    "color": "orange",
+    "description": "Create a slide for every PDF page.",
+    "premium": true
+  },
+  {
+    "slug": "html-to-pdf",
+    "name": "HTML to PDF",
+    "category": "Convert",
+    "icon": "code",
+    "color": "blue",
+    "description": "Convert local HTML content to PDF.",
+    "premium": true
+  },
+  {
+    "slug": "pdf-to-pdfa",
+    "name": "PDF to PDF/A",
+    "category": "Convert",
+    "icon": "archive",
+    "color": "purple",
+    "description": "Create a validated archival PDF.",
+    "premium": true
+  },
+  {
+    "slug": "edit-pdf",
+    "name": "Edit PDF",
+    "category": "Edit",
+    "icon": "pencil",
+    "color": "pink",
+    "description": "Add text, images, shapes and annotations.",
+    "premium": true
+  },
+  {
+    "slug": "crop-pdf",
+    "name": "Crop PDF",
+    "category": "Edit",
+    "icon": "crop",
+    "color": "purple",
+    "description": "Trim the visible edges of PDF pages.",
+    "premium": true
+  },
+  {
+    "slug": "repair-pdf",
+    "name": "Repair PDF",
+    "category": "Compress",
+    "icon": "repair",
+    "color": "green",
+    "description": "Rebuild a recoverable PDF.",
+    "premium": true
+  },
+  {
+    "slug": "ocr-pdf",
+    "name": "OCR PDF",
+    "category": "OCR",
+    "icon": "scan",
+    "color": "blue",
+    "description": "Make scanned pages searchable.",
+    "premium": true
+  },
+  {
+    "slug": "scan-to-pdf",
+    "name": "Scan to PDF",
+    "category": "OCR",
+    "icon": "scan",
+    "color": "blue",
+    "description": "Turn scanned images into a searchable PDF.",
+    "premium": true
+  },
+  {
+    "slug": "pdf-forms",
+    "name": "PDF Forms",
+    "category": "Edit",
+    "icon": "form",
+    "color": "orange",
+    "description": "Fill text fields in an existing PDF form.",
+    "premium": true
+  },
+  {
+    "slug": "protect-pdf",
+    "name": "Protect PDF",
+    "category": "Security",
+    "icon": "lock",
+    "color": "pink",
+    "description": "Encrypt your PDF with a password.",
+    "premium": true
+  },
+  {
+    "slug": "unlock-pdf",
+    "name": "Unlock PDF",
+    "category": "Security",
+    "icon": "unlock",
+    "color": "blue",
+    "description": "Open a PDF with its authorized password.",
+    "premium": true
+  },
+  {
+    "slug": "sign-pdf",
+    "name": "Sign PDF",
+    "category": "Security",
+    "icon": "sign",
+    "color": "purple",
+    "description": "Add a visible electronic signature.",
+    "premium": true
+  },
+  {
+    "slug": "compare-pdf",
+    "name": "Compare PDF",
+    "category": "Security",
+    "icon": "convert",
+    "color": "blue",
+    "description": "Compare text across two documents.",
+    "premium": true
+  },
+  {
+    "slug": "ai-pdf-summarizer",
+    "name": "AI PDF Summarizer",
+    "category": "AI Tools",
+    "icon": "lines",
+    "color": "purple",
+    "description": "Get a concise summary with page references.",
+    "premium": true
+  },
+  {
+    "slug": "ai-pdf-translator",
+    "name": "Translate PDF",
+    "category": "AI Tools",
+    "icon": "translate",
+    "color": "blue",
+    "description": "Translate extracted document text.",
+    "premium": true
+  },
+  {
+    "slug": "ai-chat-with-pdf",
+    "name": "Chat with PDF",
+    "category": "AI Tools",
+    "icon": "chat",
+    "color": "purple",
+    "description": "Ask questions about your document.",
+    "premium": true
+  },
+  {
+    "slug": "ai-data-extraction",
+    "name": "AI Data Extraction",
+    "category": "AI Tools",
+    "icon": "database",
+    "color": "blue",
+    "description": "Extract fields and tables into structured data.",
+    "premium": true
+  },
+  {
+    "slug": "pdf-to-markdown",
+    "name": "PDF to Markdown",
+    "category": "AI Tools",
+    "icon": "code",
+    "color": "blue",
+    "description": "Convert extracted PDF text to Markdown.",
+    "premium": true
+  },
+  {
+    "slug": "ai-smart-split",
+    "name": "Smart Split",
+    "category": "AI Tools",
+    "icon": "split",
+    "color": "purple",
+    "description": "Review suggested section boundaries.",
+    "premium": true
+  },
+  {
+    "slug": "ai-smart-redaction",
+    "name": "Smart Redaction",
+    "category": "AI Tools",
+    "icon": "shield",
+    "color": "purple",
+    "description": "Review sensitive text before redacting it.",
+    "premium": true
+  },
+  {
+    "slug": "manual-pdf-redaction",
+    "name": "Redact PDF",
+    "category": "Security",
+    "icon": "erase",
+    "color": "pink",
+    "description": "Permanently remove selected page regions.",
+    "premium": true
+  },
+  {
+    "slug": "advanced-ocr",
+    "name": "Advanced OCR",
+    "category": "OCR",
+    "icon": "scan",
+    "color": "purple",
+    "description": "Recognize text with language and layout options.",
+    "premium": true
+  },
+  {
+    "slug": "pdf-to-word-ocr",
+    "name": "PDF to Word with OCR",
+    "category": "OCR",
+    "icon": "W",
+    "color": "blue",
+    "description": "Recognize scans and export text to Word.",
+    "premium": true
+  },
+  {
+    "slug": "pdf-to-excel-ocr",
+    "name": "PDF to Excel with OCR",
+    "category": "OCR",
+    "icon": "X",
+    "color": "green",
+    "description": "Recognize scans and export rows to Excel.",
+    "premium": true
+  },
+  {
+    "slug": "pdf-to-powerpoint-ocr",
+    "name": "PDF to PPT with OCR",
+    "category": "OCR",
+    "icon": "P",
+    "color": "orange",
+    "description": "Create editable slides from recognized text.",
+    "premium": true
+  },
+  {
+    "slug": "digital-signature",
+    "name": "Digital Signature",
+    "category": "Security",
+    "icon": "sign",
+    "color": "purple",
+    "description": "Sign with a certificate or inspect signatures.",
+    "premium": true
+  },
+  {
+    "slug": "batch-processing",
+    "name": "Batch Processing",
+    "category": "More",
+    "icon": "layers",
+    "color": "blue",
+    "description": "Process multiple documents in one job.",
+    "premium": true
+  },
+  {
+    "slug": "automated-workflows",
+    "name": "Automated Workflows",
+    "category": "More",
+    "icon": "workflow",
+    "color": "purple",
+    "description": "Connect PDF operations and run them in order.",
+    "premium": true
+  }
+]

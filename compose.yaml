@@ -1,0 +1,162 @@
+name: mrh-pdf-hub
+x-app: &app
+  build: {context: ., target: server}
+  environment: &environment
+    MRH_FILE_LOGS: "1"
+    DATA_ROOT: /data/mrh
+    PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set the public origin}
+    DATA_KEY: ${DATA_KEY:?Generate an encryption key}
+    OWNER_EMAIL: ${OWNER_EMAIL:-}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+    NVIDIA_BASE_URL: ${NVIDIA_BASE_URL:-https://integrate.api.nvidia.com/v1}
+    CF_ACCESS_ISSUER: ${CF_ACCESS_ISSUER:-}
+    CF_ACCESS_AUDIENCE: ${CF_ACCESS_AUDIENCE:-}
+    ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+    TRUST_TUNNEL_CLIENT_IP: ${TRUST_TUNNEL_CLIENT_IP:-0}
+    MONGO_URI: mongodb://mrh_app:${MONGO_APP_PASSWORD:?Generate local secrets}@mongo:27017/mrh_pdf_hub?replicaSet=rs0
+    REDIS_URL: redis://:${REDIS_PASSWORD:?Generate local secrets}@redis:6379/0
+    ENGINE_SOCKET: /ipc/engine.sock
+  init: true
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  networks: [private, outbound]
+  mem_limit: 650m
+  pids_limit: 128
+  volumes: &storage
+    - /home/mrh123/data/Project-2/PDF:/data/mrh/PDF
+    - /home/mrh123/data/Project-2/Users:/data/mrh/Users
+    - /home/mrh123/data/Project-2/Payments:/data/mrh/Payments
+    - /home/mrh123/data/Project-2/Receipts:/data/mrh/Receipts
+    - /home/mrh123/data/Project-2/Workflows:/data/mrh/Workflows
+    - /home/mrh123/data/Project-2/Support:/data/mrh/Support
+    - /home/mrh123/data/Project-2/Branding:/data/mrh/Branding:ro
+    - /home/mrh123/data/Project-2/Logs:/data/mrh/Logs
+    - /home/mrh123/data/Project-2/Config/ipc:/ipc
+  depends_on:
+    database-init: {condition: service_completed_successfully}
+    redis: {condition: service_healthy}
+services:
+  mongo:
+    image: mongo:8.0
+    command: [mongod, --replSet, rs0, --bind_ip_all, --keyFile, /run/keyfile, --wiredTigerCacheSizeGB, "0.4"]
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: mrh_root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Generate local secrets}
+    volumes:
+      - /home/mrh123/data/Project-2/Database/MongoDB:/data/db
+      - /home/mrh123/data/Project-2/Config/mongo-keyfile:/run/keyfile:ro
+    networks: [private]
+    mem_limit: 1300m
+    healthcheck:
+      test: ["CMD","mongosh","--quiet","--eval","db.adminCommand({ping:1}).ok"]
+      interval: 10s
+      timeout: 6s
+      retries: 20
+  database-init:
+    image: mongo:8.0
+    depends_on: {mongo: {condition: service_healthy}}
+    networks: [private]
+    environment:
+      MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD}
+      MONGO_BACKUP_PASSWORD: ${MONGO_BACKUP_PASSWORD:?Generate local secrets}
+    volumes: [./deploy/init-mongo.js:/init-mongo.js:ro]
+    command: ["mongosh","--quiet","mongodb://mongo:27017/admin?directConnection=true","/init-mongo.js"]
+    restart: "no"
+  redis:
+    image: redis:7.4-alpine
+    user: "999:999"
+    environment: {REDIS_PASSWORD: "${REDIS_PASSWORD}"}
+    command: ["sh","-c","exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes: [/home/mrh123/data/Project-2/Database/Redis:/data]
+    networks: [private]
+    restart: unless-stopped
+    mem_limit: 180m
+    healthcheck:
+      test: ["CMD-SHELL","REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep PONG"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+  migrate:
+    <<: *app
+    command: [python,-m,app.migrate]
+    restart: "no"
+  api:
+    <<: *app
+    depends_on: {migrate: {condition: service_completed_successfully}}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=4)"]
+      interval: 20s
+      timeout: 6s
+      retries: 5
+  worker:
+    <<: *app
+    healthcheck: &worker_health
+      test: ["CMD", "python", "-c", "import os,socket,sys; from datetime import timedelta; from app.store import db,now; sys.exit(db.health.count_documents({'_id':os.getenv('WORKER_TYPE','worker'),'host':socket.gethostname(),'seen':{'$$gte':now()-timedelta(seconds=90)}}) != 1)"]
+      interval: 25s
+      timeout: 8s
+      retries: 4
+      start_period: 60s
+    depends_on: {migrate: {condition: service_completed_successfully}, engine: {condition: service_healthy}}
+    command: [python,-m,app.worker]
+  housekeeping:
+    <<: *app
+    healthcheck: *worker_health
+    depends_on: {migrate: {condition: service_completed_successfully}}
+    environment: {<<: *environment, WORKER_TYPE: housekeeping}
+    command: [python,-m,app.worker]
+  engine:
+    build: {context: ., target: engine}
+    healthcheck:
+      start_period: 180s
+      test: ["CMD", "python", "-c", "import pathlib,sys; sys.exit(not pathlib.Path('/ipc/engine.sock').is_socket())"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    init: true
+    environment: {ENGINE_SOCKET: /ipc/engine.sock, DATA_ROOT: /data/mrh, HOME: /tmp}
+    volumes:
+      - /home/mrh123/data/Project-2/PDF:/data/mrh/PDF
+      - /home/mrh123/data/Project-2/Config/ipc:/ipc
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - "/tmp:size=512m,mode=1777"
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 1800m
+    cpus: 1.5
+    pids_limit: 128
+    restart: unless-stopped
+  proxy:
+    image: nginx:stable-alpine
+    volumes: [./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro]
+    networks: [private, ingress]
+    depends_on: {api: {condition: service_healthy}}
+    restart: unless-stopped
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [production]
+    command: [tunnel,--no-autoupdate,run]
+    environment: {TUNNEL_TOKEN: "${TUNNEL_TOKEN:-}"}
+    networks: [ingress]
+    restart: unless-stopped
+  backup:
+    image: mongo:8.0
+    networks: [private]
+    depends_on: {database-init: {condition: service_completed_successfully}}
+    environment: {MONGO_BACKUP_PASSWORD: "${MONGO_BACKUP_PASSWORD}"}
+    volumes:
+      - /home/mrh123/data/Project-2/Backups/MongoDB:/backups
+      - ./deploy/backup.sh:/backup.sh:ro
+    user: "10001:10001"
+    entrypoint: [bash,/backup.sh]
+    restart: unless-stopped
+networks:
+  private: {internal: true}
+  ingress: {}
+  outbound: {}

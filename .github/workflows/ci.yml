@@ -1,0 +1,70 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    name: CI checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports: ['6379/tcp']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: |
+          npm ci --ignore-scripts
+          bash deploy/ci-report.sh frontend-lint npm run lint
+          bash deploy/ci-report.sh frontend-types npm run typecheck
+          bash deploy/ci-report.sh frontend-build npm run build
+          diff -qr web dist/web
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pip check
+          bash deploy/ci-report.sh ruff ruff check app deploy tests
+          bash deploy/ci-tool.sh actionlint
+      - run: |
+          bash deploy/ci-report.sh workflows actionlint
+          for script in deploy/*.sh; do bash -n "$script"; done
+          bash deploy/ci-native.sh
+      - name: Test on a disposable replica set and Redis
+        env:
+          MRH_INTEGRATION: '1'
+          MRH_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}/15
+        run: |
+          mkdir -p reports
+          bash deploy/ci-report.sh tests python -m pytest -ra --tb=short --junitxml=reports/tests.xml tests
+          python -c "from xml.etree.ElementTree import parse; s=parse('reports/tests.xml').find('testsuite'); assert int(s.get('tests')) >= 66 and sum(int(s.get(k)) for k in ('skipped','failures','errors')) == 0"
+      - name: Record gate status
+        if: ${{ !cancelled() && github.event.repository.private }}
+        env:
+          CHECK_STATUS: ${{ job.status }}
+        run: |
+          mkdir -p reports
+          printf 'CI gate: %s\nRun: %s/%s/actions/runs/%s\n' "$CHECK_STATUS" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > reports/checks.log
+      - name: Save test report with failure tracebacks
+        if: ${{ !cancelled() && github.event.repository.private }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-${{ github.run_attempt }}
+          path: reports/
+          retention-days: 3
+          if-no-files-found: ignore

@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1.10
+FROM python:3.12-slim-bookworm AS base
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 DATA_ROOT=/data/mrh
+RUN groupadd -g 10001 mrh && useradd -u 10001 -g mrh -m mrh
+WORKDIR /srv/mrh
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app app
+COPY web web
+USER 10001:10001
+FROM base AS engine
+USER root
+ADD --checksum=sha256:04415ef3f149526a3048b9889723e81320ddf013bd891bcc7f0f297f3eadcc23 https://software.verapdf.org/releases/1.30/verapdf-greenfield-1.30.4-installer.zip /tmp/validator.zip
+COPY deploy/validator-install.xml /tmp/validator-install.xml
+RUN apt-get update && apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress fonts-liberation fonts-noto-core tesseract-ocr tesseract-ocr-eng tesseract-ocr-hin default-jre-headless icc-profiles-free && rm -rf /var/lib/apt/lists/*
+ENV PATH="/opt/verapdf:${PATH}"
+ENV VERAPDF_CLI=/opt/verapdf/bin/cli-1.30.4.jar
+RUN python -m zipfile -e /tmp/validator.zip /tmp/validator-installer && java -Djava.awt.headless=true -jar /tmp/validator-installer/*/*.jar /tmp/validator-install.xml && test -x /opt/verapdf/verapdf && rm -rf /tmp/validator-installer /tmp/validator.zip /tmp/validator-install.xml
+USER 10001:10001
+CMD ["python","-m","app.engine_server"]
+FROM base AS server
+CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--no-access-log","--no-proxy-headers"]

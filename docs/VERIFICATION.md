@@ -1,0 +1,69 @@
+# MRH PDF Hub verification
+
+## Scope and evidence
+
+The supplied directory arrived without Git metadata. A local repository now exists on `main` with no remote and no historical commit. Git cannot identify the old 33-file diff from this snapshot. The verification used the existing source, temporary databases, generated files and test identities.
+
+## Current hardening results
+
+The complete Windows run finished with **66 passed, 0 failed, 0 errors and 0 skipped** in **460.57 seconds**. The local JUnit record is `.private/final-all-66.xml`. It covers 34 document and native-process cases, 21 service cases, eight policy and provider cases, one browser journey, one capacity test and one backup/restore test. Two dependency deprecation warnings appeared, one in the Starlette HTTP test client and one for a DSA import in pyHanko. Neither interrupted a test.
+
+After the final changes to owner authorization, all 31 service, policy, browser and recovery tests passed again in 339.24 seconds, including the check of every documented admin API method. The graceful worker shutdown and three simultaneous Office uploads passed in a separate native rerun. Their reports are `.private/final-owner-gates.xml` and `.private/final-worker-shutdown.xml`. These are reruns of tests included in the 66-test count.
+
+[The feature matrix](FEATURE_MATRIX.md) lists all 44 catalog entries and their individual output checks. [Performance](PERFORMANCE.md) documents the 1 to 50 user measurements. [Security](SECURITY.md) and [CI/CD](CI-CD.md) distinguish local evidence from hosted checks.
+
+- Chromium exercised all 44 routes and the 19 owner-console sections. The browser submitted a real compression, downloaded its result, and saved an announcement. Additional service tests exercised hot settings, quota competition, manual payment renewal, support escalation and a saved workflow restored from a real database dump.
+- Fixed direct navigation to the authenticated workflow builder during session initialization and released unused output storage when queued jobs are cancelled. The cross-tool lifecycle test checks all 44 entries against those private-access and cleanup boundaries.
+- The standalone loopback preview smoke check passed with its own authenticated database, worker process, HTTP upload and private download. It inspected the resulting PDF rotation.
+- A fresh OSV query reported zero matching advisories for 62 installed Windows Python runtime packages. Full Ruff diagnostics have been resolved. Frontend lint, type checking and static packaging passed. Local workflow and Compose checks validate configuration. The first GitHub Actions run, Linux container image scan, VPS rollout, rollback and live providers remain outstanding.
+- npm reported zero vulnerabilities. Gitleaks reported zero findings across 90 Git-eligible source files. Local checks passed for all five workflows, the four Dependabot ecosystems, Bash syntax, ShellCheck, frontend packaging, Python compilation, pip dependency consistency, release tag validation, documentation links and the catalog-to-matrix mapping.
+
+## Earlier 56-test baseline
+
+The complete run after the Office fix passed all **56 tests** in **560.5 seconds**, with zero failures, errors or skips. It covered 33 document tests, 17 service tests, four policy tests, one browser journey and one backup-and-restore integration test. Its JUnit record is `.private/release-9fe1f50b0083434ab9e90fc76e7f999b.xml`.
+
+The subsequent advisory check matched the original Pillow pin. After installing 13.0.0, a repeat OSV query returned **zero advisory matches across 62 installed Python runtime dependencies** on Windows. The package list and result are in `.private/release-advisories.json`. The Linux image, operating-system packages and native binaries require a separate scan after building the deployment image. [OSV advisory database](https://osv.dev/)
+
+**Earlier result with Pillow 13.0.0: 56 distinct tests passed, zero failed, zero skipped across the successful runs.** The JUnit reports are `.private/pillow13-documents.xml` (30), `.private/pillow13-office-final.xml` (3) and `.private/pillow13-integration.xml` (23). The integration group includes a real browser, MongoDB replica set, dump and isolated restore.
+
+An earlier concurrent Windows run passed Excel and PowerPoint. The Word test and a separate preview Word job reached the 180-second deadline while both were running. A follow-up check verified that the Windows timeout handler stops the launcher and its native descendants. All three Office imports then passed sequentially in 133.4 seconds. Release timing and supported concurrency still need measurement on the target hardware.
+
+Python syntax and undefined-name checks passed, as did JavaScript and Bash syntax checks, dependency consistency and local documentation links. At that point the broader Ruff rule set reported 60 diagnostics, including 36 import-order findings. The upload helper accepted JPEG, PNG and WebP fixtures and rejected a GIF in a direct decoder check.
+
+## Corrections made during validation
+
+- Corrected backup error handling so a failed command exits the dump attempt before retention runs. Added one-shot execution for recovery checks.
+- Enforced nested tool limits and corrected storage accounting after completion. Kept cancellation and completion from consuming the same reservation twice.
+- Fixed pending registration credential replacement and token invalidation. Protected owner settings against stale saves. Added encrypted NVIDIA credential replacement and separate worker and housekeeping heartbeats.
+- Corrected the engine temporary mount in Compose and made worker startup wait for the engine socket. Configured Redis to run with the prepared data directory's service UID.
+- Fixed three Office imports that exited without producing a PDF in a long Windows job path. The converter uses an isolated short profile on Windows, disables first-run UI and graphics acceleration, and selects each Office format's PDF export filter. Each corrected output contained the expected fixture text.
+- Updated Pillow from 12.3.0 to 13.0.0 after the runtime dependency scan identified affected image decoders. Restricted uploaded-image detection to the three accepted formats, JPEG, PNG and WebP. [PyPI release metadata](https://pypi.org/pypi/Pillow/12.3.0/json)
+
+## Verified locally
+
+| Area | Evidence |
+| --- | --- |
+| Browser and private downloads | A real Chromium-based browser opened the directory and 44-entry menu, navigated with the keyboard, uploaded a PDF and downloaded the processed result. Layout checks covered 390, 768, 1024, 1440 and 1672 pixels. The browser also registered a user, verified the link from the test outbox, logged in, created a support ticket and saved a workflow. |
+| Local preview and worker | A loopback server accepted a guest rotation job. Its background worker picked it up from MongoDB and returned one page rotated by 90 degrees. A fresh preview with the final dependencies also accepted a DOCX over HTTP, converted it in the background and returned a one-page PDF with the expected text in 43.1 seconds. The smoke result is in `.private/preview-release.json`. The preview uses its own authenticated database and MongoDB polling. |
+| Accounts and owner access | Tests exercised session ownership, cross-origin rejection, email-token renewal, password recovery and signed owner assertions. An unauthenticated request could not replace the inference credential. The owner could replace it, and neither the secret nor its encrypted representation appeared in tested responses. Settings rejected an outdated revision. |
+| Payments and entitlements | The real replica-set tests exercised tier limits, trial reservations, batch policy, order submission and owner review. Payment tests use generated proof and test transactions. A bank operator must still reconcile each real UPI transfer. |
+| Documents | Generated fixtures exercise page operations, exports, OCR, validated PDF/A, form creation, filling and flattening, redaction and digital signature integrity. Tests inspect the resulting pages, fields, archives or reports. Fixture results apply to the formats and limitations in the API guide. |
+| MongoDB backup and recovery | The deployed backup script ran four times. The test checked retention of the newest three archives and their SHA-256 sidecars. A failed dump preserved the previous archives. A separate MongoDB process restored the newest archive with oplog replay. The expanded test compares source and restored settings, user and saved workflow records and checks all 44 tool policies. |
+| Deployment configuration | Docker Compose parsed the production profile and isolated validation overlay. Checks covered private service ports, engine network isolation, its read-only root, and the size and permissions of its temporary filesystem. |
+
+## Owner and host acceptance
+
+| Item | Outstanding verification |
+| --- | --- |
+| Linux Docker and VPS | Run the staging command in the deployment guide. It builds the images and exercises the production worker socket, Redis, reverse proxy, backup container, isolated restore and persistence after container recreation. Docker Engine and a target VPS were unavailable in this environment. Measure capacity with representative documents on the target host. |
+| Gmail | Supply the sender, App Password and owner inbox. Deliver and open verification and recovery messages, and confirm owner notifications. The local tests checked queued messages and tokens. |
+| Cloudflare | Supply the hostname, Tunnel token, Access issuer, audience and owner allowlist. Verify MFA and the admin routes through the edge, and confirm the origin is private. Local tests checked signed assertions with fixture keys. |
+| NVIDIA | Supply an approved endpoint, model, credential and quota. Exercise consent, a real provider response and usage reporting. The integration suite used controlled provider responses. |
+| UPI | Set recipient, UPI ID and actual QR, confirm prices, then verify an approved payment against the receiving bank before opening checkout. |
+| Signature trust and private storage | Configure approved trust roots if trusted-signature verdicts are required. Restore the matching private files and encryption key alongside MongoDB during a recovery rehearsal. Database archives contain no uploaded PDFs, receipts or payment proofs. |
+
+## Implementation limits
+
+MongoDB record references use 128-bit hexadecimal strings. The original schema called for BSON ObjectIds. These identifiers are used across job ownership, sessions, financial records, URLs and filesystem paths. Retaining their type preserves existing references and application rollback. A BSON conversion would require a coordinated mapping of foreign keys, paths and clients with a separate recovery rehearsal. The frontend uses browser JavaScript modules. Workflows support linear chains. Office exports have documented layout and editability limits, and PDF/A conversion rasterizes pages. Native conversion, signature and OCR results depend on the input, fonts, language packs and trust material.
+
+See the [deployment and recovery instructions](DEPLOYMENT.md) and [API and conversion limits](API.md).

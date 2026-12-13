@@ -1,0 +1,14 @@
+{
+  "name": "mrh-pdf-hub",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint web/assets",
+    "typecheck": "tsc -p jsconfig.json",
+    "build": "node deploy/build-web.mjs"
+  },
+  "devDependencies": {
+    "eslint": "9.39.4",
+    "typescript": "5.9.3"
+  }
+}

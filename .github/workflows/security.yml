@@ -1,0 +1,43 @@
+name: Security
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: |
+          bash deploy/ci-tool.sh gitleaks
+          python -m pip install -r requirements-dev.txt
+          python -m pip freeze > "$RUNNER_TEMP/resolved.txt"
+          pipx run pip-audit --no-deps --disable-pip -r "$RUNNER_TEMP/resolved.txt"
+          npm audit --audit-level=high --ignore-scripts
+      - run: gitleaks git --redact=100 --no-banner --log-opts="--all" .
+  containers:
+    uses: ./.github/workflows/docker-build.yml
+  gate:
+    name: Security checks
+    if: ${{ always() }}
+    needs: [dependencies, containers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env:
+          DEPS: ${{ needs.dependencies.result }}
+          IMAGES: ${{ needs.containers.result }}
+        run: test "$DEPS" = success && test "$IMAGES" = success

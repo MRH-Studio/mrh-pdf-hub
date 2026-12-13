@@ -1,0 +1,39 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing protected semantic version tag
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: mrh-release-${{ inputs.tag }}
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    environment: release
+    permissions: {contents: write, actions: read}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {fetch-depth: 0, persist-credentials: false}
+      - env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 deploy/validate_tag.py "$TAG"
+          sha=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$sha" "$GITHUB_SHA"
+          bash deploy/require-checks.sh "$sha" > "$RUNNER_TEMP/checks"
+          notes="$RUNNER_TEMP/CHANGELOG.md"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" --jq .body > "$notes"
+          printf '\n## Verified builds\n\n' >> "$notes"
+          cat "$RUNNER_TEMP/checks" >> "$notes"
+          remote_tag=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)
+          test "$remote_tag" = "$(git rev-parse "refs/tags/$TAG")"
+          flags=()
+          if [[ ${TAG%%+*} == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" "$notes" "${flags[@]}" --verify-tag --title "$TAG" --notes-file "$notes"
