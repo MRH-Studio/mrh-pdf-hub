@@ -22,9 +22,16 @@ CMD ["python","-m","app.engine_server"]
 FROM python:3.12-slim-trixie AS database-tools
 COPY deploy/install_dbtools.py /tmp/install_dbtools.py
 RUN python /tmp/install_dbtools.py /tools
-FROM base AS backup
+FROM python:3.12-slim-trixie AS backup
+WORKDIR /srv/mrh
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends libgssapi-krb5-2 ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt .
+RUN pip install --no-cache-dir "$(grep '^pymongo==' requirements.txt)"
+COPY app/__init__.py app/atlas.py app/atlas_archive.py app/
 COPY --from=database-tools /tools/mongodump /tools/mongorestore /usr/local/bin/
 RUN mongodump --version && mongorestore --version
+USER 10001:10001
 FROM redis:7.4-alpine AS redis-service
 RUN apk --no-cache upgrade
 FROM nginx:stable-alpine AS proxy-service
