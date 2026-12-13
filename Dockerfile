@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.10
-FROM python:3.12-slim-bookworm AS base
+FROM python:3.15-slim-bookworm AS base
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 DATA_ROOT=/data/mrh
 RUN groupadd -g 10001 mrh && useradd -u 10001 -g mrh -m mrh
 WORKDIR /srv/mrh
