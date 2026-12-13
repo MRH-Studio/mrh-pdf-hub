@@ -26,7 +26,7 @@ Budget VPS memory for Redis and native document processing. Allow Atlas DNS SRV/
 3. Set the values below in `.env`. Use the exact HTTPS origin with no trailing path. Never commit the file.
 4. Run `sudo bash deploy/prepare.sh`. It initializes only the Project-2 tree. Existing directories with different ownership require review. The application and engine run as UID/GID 10001. Redis uses its image service account. Confirm image UIDs before switching images.
 5. Validate `docker compose config --quiet`. Rendering the whole effective configuration can expose secrets in terminal logs.
-6. Build and start with `docker compose --profile production up -d --build`. The migration service applies the existing validators, indexes, TTL policies and defaults to Atlas. App settings use insert-only defaults.
+6. Use the gated Deploy workflow on main for the initial build and rollout. The migration service applies the existing validators, indexes, TTL policies and defaults to Atlas. App settings use insert-only defaults.
 
 | Setting | Owner action |
 | --- | --- |
@@ -87,7 +87,7 @@ Install `requirements-dev.txt`, MongoDB Database Tools, LibreOffice, Tesseract, 
 
 ## Existing installations and repeat deployments
 
-Use [CI/CD](CI-CD.md) for the six deployment secrets, private repository setup, protected environments and application rollback. Initial provisioning and changes to Compose or the migration module require a reviewed maintenance operation. For an existing installation adopting this release, prepare the additional Project-2 directories before enabling the new bind mounts. Check their permissions as UID 10001 and run the disposable Linux validation before switching the application. Subsequent compatible releases can use the manual Deploy workflow.
+Use [CI/CD](CI-CD.md) to configure the trusted self-hosted runner, main-branch gates and rollback. Complete storage preparation before the first deployment.
 
 The API reads an optional owner-supplied `brand.png`, `favicon.png` or `toolkit.png` in the read-only Project-2 Branding mount and otherwise serves the bundled asset. The application, access denials and worker events use separate rotating logs below Project-2/Logs. Each stream retains its current 1 MiB file and up to three rotated files. These operational events contain fixed labels and status codes. Detailed owner audit records and hot application settings live in MongoDB. The engine socket uses Config. The existing source checkout's private `.env` remains operator-managed and must accompany the [coordinated recovery set](RECOVERY.md).
 
@@ -99,4 +99,4 @@ Run `python deploy/preview.py --smoke` to verify a guest upload and rotation wit
 - Enable two-step verification for the Gmail sender and generate an App Password if the account permits it. Use the sender as SMTP_USER and a monitored mailbox as OWNER_EMAIL. [Google App Passwords](https://support.google.com/accounts/answer/185833)
 - In Cloudflare Zero Trust, create the remotely managed Tunnel and copy its connector token. From the Access application copy its audience and team issuer. Put only approved owner addresses in ADMIN_EMAILS. [Tunnel tokens](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/remote-tunnel-permissions/) and [Access assertions](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)
 - Sign in to the NVIDIA API catalog, select the approved model and generate its API key. Check quota before enabling inference. [NVIDIA API catalog](https://build.nvidia.com/)
-- The owner supplies the UPI recipient details and QR in the admin dashboard. For SSH, generate a dedicated keypair, authorize its public half on the VPS, verify the server host-key fingerprint using the provider console, and store the private half and verified known-hosts entry in the production GitHub environment. [GitHub secret names](CI-CD.md)
+- The owner supplies the UPI recipient details and QR in the admin dashboard.

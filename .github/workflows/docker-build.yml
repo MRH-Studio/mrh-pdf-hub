@@ -25,6 +25,7 @@ jobs:
           docker compose -f compose.yaml -f compose.local.yaml config --quiet
           python deploy/validate_stack.py --config-only
       - name: Build and inspect local images
+        id: images
         env:
           MONGO_URI: mongodb+srv://fixture:fixture@config.mongodb.net/mrh_ci
         run: |
@@ -44,6 +45,7 @@ jobs:
         env: {MRH_PROXY_IMAGE: 'mrh-ci:proxy-service'}
         run: bash deploy/check-proxy.sh
       - name: Scan application and infrastructure images
+        if: ${{ !cancelled() && steps.images.outcome == 'success' }}
         env:
           MONGO_URI: mongodb+srv://fixture:fixture@config.mongodb.net/mrh_ci
         run: |

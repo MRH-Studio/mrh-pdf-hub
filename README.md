@@ -59,7 +59,7 @@ Live Gmail delivery, live NVIDIA output, Cloudflare edge policy, actual UPI rece
 - [All 44 catalog entries and their verification evidence](docs/FEATURE_MATRIX.md)
 - [Worker performance, Office latency and concurrent-user measurements](docs/PERFORMANCE.md)
 - [Security controls and external acceptance](docs/SECURITY.md)
-- [GitHub Actions, required checks, deployment secrets and manual rollback](docs/CI-CD.md)
+- [GitHub Actions, main-commit gates, self-hosted VPS deployment and rollback](docs/CI-CD.md)
 - [Coordinated MongoDB and private-file recovery](docs/RECOVERY.md)
 
 Use `python deploy/preview.py --smoke` with the native dependencies installed to run a loopback HTTP upload, private download and output check. For release validation, enable integration tests as described in the deployment guide. Connecting it to GitHub, creating releases and deploying to the VPS are owner-controlled operations.

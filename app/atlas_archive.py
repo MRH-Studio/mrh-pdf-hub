@@ -138,7 +138,7 @@ def restore(archive, source):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("operation", choices=["once", "schedule", "restore"])
+    parser.add_argument("operation", choices=["once", "schedule", "restore", "predeploy"])
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--source")
     args = parser.parse_args()
@@ -149,6 +149,18 @@ def main():
         try:
             if args.operation == "restore":
                 restore(args.archive, args.source)
+            elif args.operation == "predeploy":
+                uri, name = settings()
+                if name.startswith("mrh_ci") or name in {"admin", "local", "config"}:
+                    raise ValueError("Pre-deployment backup requires the production database.")
+                with connect(uri) as client:
+                    client.admin.command("ping")
+                    if client[name].list_collection_names():
+                        if client[name].settings.find_one({"_id": "site"}, {"_id": 1}) is None:
+                            raise ValueError("Unrecognized database. Review the production target.")
+                        dump(Path(os.environ["BACKUP_DIR"]))
+                    else:
+                        print("Authenticated to empty Atlas database.")
             else:
                 dump(Path(os.getenv("BACKUP_DIR", "/backups")))
         except (

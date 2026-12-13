@@ -46,6 +46,7 @@ jobs:
       - run: |
           bash deploy/ci-report.sh workflows actionlint
           for script in deploy/*.sh; do bash -n "$script"; done
+          bash deploy/check-rollback.sh
           bash deploy/ci-native.sh
       - name: Exercise native documents without database credentials
         run: |

@@ -1,5 +1,10 @@
 # MRH PDF Hub verification
 
+## Current production gates
+
+Hosted run [49170498640](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49170498640) passed the six-image build, network-isolated native engine tests, proxy recovery and HIGH/CRITICAL Trivy threshold on Ubuntu 24.04. Server, backup and engine each cleared their previously recorded findings. The Atlas stack-and-recovery job stopped at the missing dedicated test credential. [CI](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49170498653) also stopped at that gate. No live restore, production rollout or public health result has been established. Earlier results below describe the revisions tested at the time.
+
+
 ## Atlas-only change
 
 The base checkout is `5badb9f4a0b9b31d18791e7f93d661350742f969`. The original main CI run succeeded and the Security stack test failed after container recreation. The hosted log shows the proxy restarted and the second readiness probe timed out 90 seconds later. The validator retained a dynamically allocated host port across the restart and discarded individual errors. Nginx also resolved its literal API upstream only at startup. The new validator re-discovers the published listener, tests backend recovery before restarting the proxy and captures redacted service logs on failure. The independent Linux proxy test records published ports on both sides of the restart. [Original Security failure](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49075007528)
