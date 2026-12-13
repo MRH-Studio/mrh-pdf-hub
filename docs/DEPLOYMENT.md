@@ -73,7 +73,7 @@ The backup container uses MongoDB Database Tools against Atlas. See [recovery](R
 
 ## Tests
 
-Install `requirements-dev.txt`, MongoDB Database Tools, LibreOffice, Tesseract, Playwright Chromium and Java/veraPDF. Export the dedicated `ATLAS_TEST_URI` and `MRH_INTEGRATION=1`, then run `python -m pytest -q tests`. Redis connectivity is exercised in the Docker and CI jobs. A credential-free run of `python -m pytest tests/test_documents.py tests/test_atlas_config.py` covers native documents and URI validation. Integration acceptance requires all mandatory tests with zero skips.
+Install `requirements-dev.txt`, MongoDB Database Tools, LibreOffice, Tesseract, Playwright Chromium and Java/veraPDF. Export the dedicated `ATLAS_TEST_URI` and `MRH_INTEGRATION=1`, then run `python -m pytest -q tests`. Redis connectivity is exercised in the Docker and CI jobs. A credential-free run of `python -m pytest tests/test_documents.py tests/test_atlas_config.py tests/test_atlas_archive.py` covers native documents, URI validation and offline archive safeguards. Integration acceptance requires all mandatory tests with zero skips.
 
 ## Owner acceptance before public launch
 

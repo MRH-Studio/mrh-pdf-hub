@@ -22,6 +22,14 @@ Changed code spans Atlas settings and archive tooling, database/preview/test ini
 
 On application revision `7d1dc3e2ee47156c7671a2e31a402e0dfdce4c33`, the revised Debian 13 images built and the proxy probe passed. Redis, proxy and Tunnel each returned zero HIGH/CRITICAL findings. The server returned 47 HIGH, the engine 93 HIGH and one CRITICAL, and the backup 49 HIGH. The engine CRITICAL finding was Debian's libxml2 CVE-2026-6653 with no fixed package version in the report. Two backup findings were the same fixable x/net dependency embedded in mongodump and mongorestore. The next revision rebuilds both clients from the upstream 100.20.1 commit with x/net v0.62.0 and uses that build for the backup image and cloud tests. Remaining distribution findings continue to fail the production gate. [Image reports and Linux build](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49102847164) and [42 native tests and blocked Atlas suite](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49102847101).
 
+### Release gate after remediation
+
+Revision `19b6edd8e18023c2dcc8388f3ea0c5be38daa7fd` built all six Linux image targets. The two x/net findings disappeared. Trivy reported 47 HIGH for the server, 47 HIGH for backup, and 93 HIGH plus one CRITICAL for the engine. Redis, Nginx and Tunnel each reported zero HIGH/CRITICAL findings. None of the remaining findings listed a fixed package version in the scan. The unchanged threshold correctly failed Security. [Download the six image reports from the Security run](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49132555533).
+
+The native and configuration checks passed on Linux. The credential gate failed explicitly. Atlas connectivity, migrations, the full 44-tool browser/API suite, worker/Redis integration, live archive restore and production rollback remain **BLOCKED**. Provide the protected test credential, verify runner network access and rerun the checks. The patch does not authorize a deployment. [CI run](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49132555398).
+
+Three additional offline tests exercise archive retention with a failed dump, preservation of historical archives, temporary credential handling, production-target refusal and checksum rejection. They use local fixtures and a stub Database Tools command. The live backup test continues to require Atlas. The final Windows collection ran 77 cases in 41.90 seconds with 42 passed, 0 failed and 35 skipped. The skips require Atlas or unavailable Windows native tools. The two warnings came from Starlette and pyHanko.
+
 ## Historical scope and evidence
 
 The supplied directory arrived without Git metadata. A local repository now exists on `main` with no remote and no historical commit. Git cannot identify the old 33-file diff from this snapshot. The verification used the existing source, temporary databases, generated files and test identities.
