@@ -59,6 +59,13 @@ jobs:
         run: |
           test -n "$ATLAS_TEST_URI" || { echo "::error::BLOCKED - dedicated Atlas test credential is unavailable"; exit 1; }
           mkdir -p reports
+          docker build --target database-tools -t mrh-ci:atlas-tools .
+          tools_container=$(docker create mrh-ci:atlas-tools)
+          trap 'docker rm "$tools_container" >/dev/null' EXIT
+          for tool in mongodump mongorestore; do
+            docker cp "$tools_container:/tools/$tool" "$RUNNER_TEMP/mrh-native/$tool"
+            "$RUNNER_TEMP/mrh-native/$tool" --version
+          done
           bash deploy/ci-report.sh tests python -m pytest -ra --tb=short --junitxml=reports/tests.xml tests
           python -c "from xml.etree.ElementTree import parse; s=parse('reports/tests.xml').find('testsuite'); assert int(s.get('tests')) >= 66 and sum(int(s.get(k)) for k in ('skipped','failures','errors')) == 0"
       - name: Record gate status

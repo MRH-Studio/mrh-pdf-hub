@@ -4,9 +4,6 @@ sudo apt-get update -qq
 sudo apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress tesseract-ocr-eng tesseract-ocr-hin tesseract-ocr default-jre-headless fonts-liberation icc-profiles-free
 bin="$RUNNER_TEMP/mrh-native"
 mkdir -p "$bin"
-python deploy/install_dbtools.py "$bin"
-"$bin/mongodump" --version
-"$bin/mongorestore" --version
 curl -fsSL --retry 3 https://software.verapdf.org/releases/1.30/verapdf-greenfield-1.30.4-installer.zip -o "$bin/validator.zip"
 echo "04415ef3f149526a3048b9889723e81320ddf013bd891bcc7f0f297f3eadcc23  $bin/validator.zip" | sha256sum --check --status
 unzip -q "$bin/validator.zip" -d "$bin/installer"

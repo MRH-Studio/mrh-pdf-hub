@@ -13,7 +13,7 @@ unset VPS_SSH_PRIVATE_KEY VPS_SSH_KNOWN_HOSTS
 options=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$work/hosts" -o IdentitiesOnly=yes -o ConnectTimeout=15 -i "$work/key")
 target="$VPS_USERNAME@$VPS_HOST"
 sha=$(git rev-parse HEAD)
-git archive --output="$work/source.tar" "$sha" -- Dockerfile requirements.txt app web compose.yaml deploy/validator-install.xml deploy/install_dbtools.py
+git archive --output="$work/source.tar" "$sha" -- Dockerfile requirements.txt app web compose.yaml deploy/validator-install.xml
 stage=$(ssh "${options[@]}" -p "$VPS_PORT" "$target" 'umask 077; mktemp -d /tmp/mrh-release.XXXXXXXX')
 [[ $stage =~ ^/tmp/mrh-release\.[A-Za-z0-9]{8}$ ]]
 scp -q "${options[@]}" -P "$VPS_PORT" "$work/source.tar" deploy/rollout.sh "$target:$stage/"
