@@ -33,6 +33,13 @@ jobs:
           while read -r target; do docker build --target "$target" -t "mrh-ci:$target" .; done < "$RUNNER_TEMP/targets"
           docker run --rm --network none mrh-ci:tunnel-service version
           docker run --rm --network none mrh-ci:engine sh -ec 'soffice --version; tesseract --list-langs | grep -Fx hin; java -jar "$VERAPDF_CLI" --version'
+      - name: Exercise conversions in the network-isolated release engine
+        run: |
+          docker build --target engine-test -t mrh-ci:engine-test .
+          docker run --rm --network none --read-only --tmpfs /tmp:size=512m,mode=1777 -e HOME=/tmp mrh-ci:engine-test sh -ec '
+            python -m pytest -q -p no:cacheprovider tests/test_documents.py --junitxml=/tmp/native.xml
+            python -c "from xml.etree.ElementTree import parse; s=parse(\"/tmp/native.xml\").find(\"testsuite\"); assert int(s.get(\"skipped\")) == 0"
+          '
       - name: Verify host port and Docker DNS recovery
         env: {MRH_PROXY_IMAGE: 'mrh-ci:proxy-service'}
         run: bash deploy/check-proxy.sh

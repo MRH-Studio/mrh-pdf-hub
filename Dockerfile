@@ -1,11 +1,17 @@
 # syntax=docker/dockerfile:1.10
-FROM python:3.12-slim-trixie AS base
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 DATA_ROOT=/data/mrh
-RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
-RUN groupadd -g 10001 mrh && useradd -u 10001 -g mrh -m mrh
+FROM ubuntu:24.04 AS python-runtime
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 PATH="/opt/venv/bin:${PATH}"
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends python3 ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /srv/mrh
+FROM python-runtime AS python-builder
+RUN apt-get update && apt-get install -y --no-install-recommends python3-venv && python3 -m venv /opt/venv
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+FROM python-builder AS app-deps
+RUN pip install -r requirements.txt
+FROM python-runtime AS base
+ENV DATA_ROOT=/data/mrh
+COPY --from=app-deps /opt/venv /opt/venv
+RUN groupadd -g 10001 mrh && useradd -u 10001 -g mrh -m mrh
 COPY app app
 COPY web web
 USER 10001:10001
@@ -29,12 +35,11 @@ RUN go get golang.org/x/net@v0.62.0 && go mod verify && mkdir -p /tools/licenses
     for tool in mongodump mongorestore; do \
         go build -trimpath -tags gssapi,failpoints -ldflags="-s -w -X main.VersionStr=100.20.1+mrh.1 -X main.GitCommit=99fd6bc7140e31e0287a9b4ef7e03194d834c7f0" -o "/tools/$tool" "./$tool/main" || exit 1; \
     done && find . -maxdepth 1 -type f \( -iname 'license*' -o -iname '*notice*' \) -exec cp {} /tools/licenses/ \;
-FROM python:3.12-slim-trixie AS backup
-WORKDIR /srv/mrh
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends libgssapi-krb5-2 ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY requirements.txt .
+FROM python-builder AS backup-deps
 RUN pip install --no-cache-dir "$(grep '^pymongo==' requirements.txt)"
+FROM python-runtime AS backup
+RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 && rm -rf /var/lib/apt/lists/*
+COPY --from=backup-deps /opt/venv /opt/venv
 COPY app/__init__.py app/atlas.py app/atlas_archive.py app/
 COPY --from=database-tools /tools/mongodump /tools/mongorestore /usr/local/bin/
 COPY --from=database-tools /tools/licenses /usr/local/share/doc/mongodb-database-tools
@@ -52,5 +57,11 @@ USER 65532:65532
 ENV NO_AUTOUPDATE=true
 ENTRYPOINT ["/usr/local/bin/cloudflared"]
 CMD ["version"]
+FROM engine AS engine-test
+USER root
+COPY requirements-dev.txt .
+RUN pip install "$(grep '^pytest==' requirements-dev.txt)"
+COPY tests tests
+USER 10001:10001
 FROM base AS server
 CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--no-access-log","--no-proxy-headers"]
