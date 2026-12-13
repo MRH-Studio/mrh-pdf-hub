@@ -8,11 +8,12 @@ permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   checks:
     name: CI checks
     environment: atlas-integration
+    concurrency: {group: atlas-suite, cancel-in-progress: false}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
@@ -47,7 +48,9 @@ jobs:
           for script in deploy/*.sh; do bash -n "$script"; done
           bash deploy/ci-native.sh
       - name: Exercise native documents without database credentials
-        run: bash deploy/ci-report.sh documents python -m pytest -q tests/test_documents.py tests/test_atlas_config.py
+        run: |
+          bash deploy/ci-report.sh documents python -m pytest -q --junitxml=reports/documents.xml tests/test_documents.py tests/test_atlas_config.py
+          python -c "from xml.etree.ElementTree import parse; s=parse('reports/documents.xml').find('testsuite'); assert int(s.get('skipped')) == 0"
       - name: Test on dedicated Atlas namespaces and Redis
         env:
           ATLAS_TEST_URI: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.ATLAS_TEST_URI || '' }}

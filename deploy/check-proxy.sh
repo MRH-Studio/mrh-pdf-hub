@@ -10,10 +10,10 @@ NGINX
 cat > "$tmp/compose.yaml" <<'YAML'
 services:
   api:
-    image: nginx:stable-alpine
+    image: ${MRH_PROXY_IMAGE:-nginx:stable-alpine}
     volumes: [./api.conf:/etc/nginx/conf.d/default.conf:ro]
   proxy:
-    image: nginx:stable-alpine
+    image: ${MRH_PROXY_IMAGE:-nginx:stable-alpine}
     volumes: [./proxy.conf:/etc/nginx/conf.d/default.conf:ro]
     ports: ["127.0.0.1::8080"]
 YAML

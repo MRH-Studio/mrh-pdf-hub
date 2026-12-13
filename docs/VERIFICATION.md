@@ -6,6 +6,20 @@ The base checkout is `5badb9f4a0b9b31d18791e7f93d661350742f969`. The original ma
 
 The application now requires Atlas. Compose no longer provisions or mounts a local MongoDB server or keyfile. Existing data and historical archive files remain in place. The schema, TTL indexes and transactions retain their existing definitions. The cloud-only release requires a dedicated Atlas test account and a separately rehearsed production cutover. Earlier local replica-set results below are historical.
 
+### Executed branch checks
+
+| Status | Evidence |
+| --- | --- |
+| VERIFIED | Windows ran 39 tests with zero failures and 35 explicit skips (Atlas or unavailable native tools). Ruff, pip consistency and npm lint, typecheck and build passed. The Ubuntu runner passed all 42 native-document and Atlas configuration cases. |
+| VERIFIED | The Linux proxy probe retained host port 32768 across API recreation, then Docker reassigned the proxy to port 32769 on restart. The old validator captured the first address only. The updated probe downloaded readiness from the new listener. This reproduces the host-port fault. Pre-fix logs did not include individual socket errors or assigned port numbers. |
+| VERIFIED | The server, engine and backup images built. Dependency audits and Gitleaks passed. |
+| FAILED | Trivy found HIGH and CRITICAL issues in the initial image set. A subsequent image revision updates the OS base and packages and scans every resolved runtime target. See the head run for the remaining findings. |
+| BLOCKED | No dedicated Atlas test secret is available. The live suite, transactions, indexes, browser, backup/restore and private-file restart rehearsal require the protected environment. Cloudflare, Gmail, NVIDIA and bank acceptance require owner accounts. No production deployment was requested or executed. |
+
+[Linux CI at 588da60](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49101841953) and [Security and proxy evidence at 588da60](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49101842003). The seven earlier Security failures on main and dependency PRs reached the same stack step. The separate failed CI run on Dependabot PR 5 upgrades TypeScript from 5.9 to 7 and reports frontend type errors under that compiler. The application branch retains its existing lockfile. [TypeScript upgrade check](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49075129322).
+
+Changed code spans Atlas settings and archive tooling, database/preview/test initialization, Compose, container packaging, Nginx, storage preparation, deployment guards, CI/Security/Docker workflows, tests and the operating guides. Local provisioning and legacy backup/restore scripts were removed. The complete reviewed file list and current commit-specific runs are available on [PR 7](https://github.com/MRH-Studio/mrh-pdf-hub/pull/7/files).
+
 ## Historical scope and evidence
 
 The supplied directory arrived without Git metadata. A local repository now exists on `main` with no remote and no historical commit. Git cannot identify the old 33-file diff from this snapshot. The verification used the existing source, temporary databases, generated files and test identities.
