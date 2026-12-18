@@ -3,7 +3,7 @@ from urllib.parse import quote
 import pytest
 
 from app.atlas import settings
-from deploy.atlas_sandbox import sandbox
+from deploy.atlas_sandbox import sandbox, sandbox_target
 
 
 def fixture_uri():
@@ -40,3 +40,17 @@ def test_database_selection_and_safe_test_namespace(monkeypatch):
     monkeypatch.setenv("ATLAS_TEST_URI", root + "documents")
     with pytest.raises(ValueError, match="mrh_ci"), sandbox("suite"):
         pytest.fail("Production namespace was accepted")
+
+
+@pytest.mark.parametrize("path", ["", "/", "/mrh_ci"])
+def test_cluster_uri_uses_only_isolated_test_namespaces(path):
+    root = fixture_uri().rstrip("/")
+    query = "?retryWrites=true&w=majority"
+    for lane in ("suite", "stack", "suite_restore", "stack_restore", "preview"):
+        uri, name = sandbox_target(root + path + query, lane)
+        assert name == "mrh_ci_" + lane
+        assert uri == root + "/" + name + query
+    with pytest.raises(ValueError, match="mrh_ci"):
+        sandbox_target(root + "/mrh_pdf_hub", "stack")
+    with pytest.raises(ValueError, match="mrh_ci"):
+        sandbox_target(root, "production")

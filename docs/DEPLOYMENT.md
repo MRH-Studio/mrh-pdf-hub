@@ -44,7 +44,7 @@ For Linux local development, leave the Tunnel profile disabled, use `PUBLIC_ORIG
 
 ## Validate the Linux stack in isolation
 
-Use a separate Atlas project or cluster for testing. Create a dedicated account with readWrite and dbAdmin on just `mrh_ci_suite`, `mrh_ci_suite_restore`, `mrh_ci_stack`, `mrh_ci_stack_restore` and `mrh_ci_preview`. The URI selects the base name `/mrh_ci`. The test harness derives these five database names, leases an empty namespace and cleans up only the database it leased. It refuses occupied namespaces. A crashed run may leave an occupied test database for operator inspection. A separate base such as `mrh_ci_team2` can be used with matching grants.
+Use a separate Atlas project or cluster for testing. Create a dedicated account with readWrite and dbAdmin on just `mrh_ci_suite`, `mrh_ci_suite_restore`, `mrh_ci_stack`, `mrh_ci_stack_restore` and `mrh_ci_preview`. Select `/mrh_ci` in `ATLAS_TEST_URI` or use the Atlas Drivers URI with an empty database path, which defaults to the same test base. The test harness derives these five database names, leases an empty namespace and cleans up only the database it leased. It refuses occupied namespaces. A crashed run may leave an occupied test database for operator inspection. A separate base such as `mrh_ci_team2` can be used with matching grants.
 
 Set `ATLAS_TEST_URI` through a secret manager. Run `sudo --preserve-env=ATLAS_TEST_URI .venv/bin/python deploy/validate_stack.py` on a disposable Linux Docker host. Its proxy port, Redis, files, backups and Compose project are isolated. CI uses the same command. Restrict Atlas network access to the approved runner egress. Use a runner with controlled egress if the hosted runner network cannot be safely allowlisted.
 

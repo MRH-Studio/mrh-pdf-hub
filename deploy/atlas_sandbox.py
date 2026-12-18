@@ -9,14 +9,16 @@ from urllib.parse import urlsplit
 from app.atlas import connect, settings
 
 
-@contextmanager
-def sandbox(lane):
-    source = os.getenv("ATLAS_TEST_URI")
+def sandbox_target(source, lane):
     if not source:
         raise RuntimeError(
             "BLOCKED: set ATLAS_TEST_URI for a dedicated Atlas test deployment."
         )
     _, base = settings(source)
+    parts = urlsplit(source)
+    # Atlas can supply a cluster-only Drivers URI. Never inherit the app database default.
+    if parts.path in ("", "/"):
+        base = "mrh_ci"
     if not re.fullmatch(r"mrh_ci(?:_[a-z0-9]{1,16})?", base) or lane not in {
         "suite",
         "stack",
@@ -24,9 +26,14 @@ def sandbox(lane):
         "stack_restore",
         "preview",
     }:
-        raise ValueError("An explicitly named mrh_ci test database is required.")
+        raise ValueError("ATLAS_TEST_URI must select mrh_ci or omit the database name.")
     name = base + "_" + lane
-    uri = urlsplit(source)._replace(path="/" + name).geturl()
+    return parts._replace(path="/" + name).geturl(), name
+
+
+@contextmanager
+def sandbox(lane):
+    uri, name = sandbox_target(os.getenv("ATLAS_TEST_URI"), lane)
     with connect(uri) as connection:
         db = connection[name]
         if db.list_collection_names():
