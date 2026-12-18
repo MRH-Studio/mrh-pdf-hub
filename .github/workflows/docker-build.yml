@@ -1,6 +1,9 @@
 name: Docker validation
 on:
   workflow_call:
+    secrets:
+      ATLAS_TEST_URI:
+        required: false
   workflow_dispatch:
 permissions:
   contents: read
