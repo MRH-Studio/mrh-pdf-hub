@@ -1,36 +1,38 @@
 name: Deploy
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions: {}
 concurrency:
-  group: mrh-production
+  group: mrh-pdf-hub-production
   cancel-in-progress: false
 jobs:
   verify:
     if: github.ref == 'refs/heads/main'
     permissions: {contents: read, actions: read}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 55
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {persist-credentials: false}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false, ref: "${{ github.sha }}"}
       - env: {GH_TOKEN: "${{ github.token }}"}
-        run: bash deploy/require-checks.sh "$GITHUB_SHA"
+        run: bash deploy/require-checks.sh "$GITHUB_SHA" --wait
   production:
     needs: verify
+    if: github.ref == 'refs/heads/main' && needs.verify.result == 'success'
+    runs-on: self-hosted
     environment: production
     permissions: {contents: read}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 80
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {persist-credentials: false}
-      - name: Roll out verified application images over SSH
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_PORT: ${{ secrets.VPS_PORT }}
-          VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
-          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
-          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
-          VPS_PROJECT_PATH: ${{ secrets.VPS_PROJECT_PATH }}
-        run: bash deploy/send-release.sh
+      - name: Verify the assigned VPS runner
+        shell: bash
+        run: test "$RUNNER_NAME" = Public-server-1 && test "$RUNNER_OS" = Linux
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false, ref: "${{ github.sha }}"}
+      - run: bash deploy/ci-tool.sh trivy
+      - name: Deploy and verify Project-2
+        shell: bash
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: bash deploy/rollout.sh "$GITHUB_SHA"

@@ -8,7 +8,7 @@ permissions:
   contents: read
 concurrency:
   group: security-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   dependencies:
     runs-on: ubuntu-24.04
@@ -30,6 +30,8 @@ jobs:
       - run: gitleaks git --redact=100 --no-banner --log-opts="--all" .
   containers:
     uses: ./.github/workflows/docker-build.yml
+    secrets:
+      ATLAS_TEST_URI: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.ATLAS_TEST_URI || '' }}
   gate:
     name: Security checks
     if: ${{ always() }}

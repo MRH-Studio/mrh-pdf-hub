@@ -1,6 +1,45 @@
 # MRH PDF Hub verification
 
-## Scope and evidence
+## Current production gates
+
+The [hosted Atlas recovery job on dd53de7](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/50323731127/job/155233671401) passed with the dedicated test credential. It verified the isolated worker, Redis, a real PDF rotation, persistence after service recreation, private downloads, backup and restoration. The [image scan](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/50323731127/job/155233671044) identified two new HIGH findings in each of the two backup binaries. The follow-up build uses x/net v0.64.0 and retains the HIGH and CRITICAL gate.
+
+## Earlier verification
+
+Hosted run [49170498640](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49170498640) passed the six-image build, network-isolated native engine tests, proxy recovery and HIGH/CRITICAL Trivy threshold on Ubuntu 24.04. Server, backup and engine each cleared their previously recorded findings. The Atlas stack-and-recovery job stopped at the missing dedicated test credential. [CI](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49170498653) also stopped at that gate. No live restore, production rollout or public health result has been established. Earlier results below describe the revisions tested at the time.
+
+
+## Atlas-only change
+
+The base checkout is `5badb9f4a0b9b31d18791e7f93d661350742f969`. The original main CI run succeeded and the Security stack test failed after container recreation. The hosted log shows the proxy restarted and the second readiness probe timed out 90 seconds later. The validator retained a dynamically allocated host port across the restart and discarded individual errors. Nginx also resolved its literal API upstream only at startup. The new validator re-discovers the published listener, tests backend recovery before restarting the proxy and captures redacted service logs on failure. The independent Linux proxy test records published ports on both sides of the restart. [Original Security failure](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49075007528)
+
+The application now requires Atlas. Compose no longer provisions or mounts a local MongoDB server or keyfile. Existing data and historical archive files remain in place. The schema, TTL indexes and transactions retain their existing definitions. The cloud-only release requires a dedicated Atlas test account and a separately rehearsed production cutover. Earlier local replica-set results below are historical.
+
+### Executed branch checks
+
+| Status | Evidence |
+| --- | --- |
+| VERIFIED | Windows ran 39 tests with zero failures and 35 explicit skips (Atlas or unavailable native tools). Ruff, pip consistency and npm lint, typecheck and build passed. The Ubuntu runner passed all 42 native-document and Atlas configuration cases. |
+| VERIFIED | The Linux proxy probe retained host port 32768 across API recreation, then Docker reassigned the proxy to port 32769 on restart. The old validator captured the first address only. The updated probe downloaded readiness from the new listener. This reproduces the host-port fault. Pre-fix logs did not include individual socket errors or assigned port numbers. |
+| VERIFIED | The server, engine and backup images built. Dependency audits and Gitleaks passed. |
+| FAILED | Trivy found HIGH and CRITICAL issues in the initial image set. A subsequent image revision updates the OS base and packages and scans every resolved runtime target. See the head run for the remaining findings. |
+| BLOCKED | No dedicated Atlas test secret is available. The live suite, transactions, indexes, browser, backup/restore and private-file restart rehearsal require the protected environment. Cloudflare, Gmail, NVIDIA and bank acceptance require owner accounts. No production deployment was requested or executed. |
+
+[Linux CI at 588da60](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49101841953) and [Security and proxy evidence at 588da60](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49101842003). The seven earlier Security failures on main and dependency PRs reached the same stack step. The separate failed CI run on Dependabot PR 5 upgrades TypeScript from 5.9 to 7 and reports frontend type errors under that compiler. The application branch retains its existing lockfile. [TypeScript upgrade check](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49075129322).
+
+Changed code spans Atlas settings and archive tooling, database/preview/test initialization, Compose, container packaging, Nginx, storage preparation, deployment guards, CI/Security/Docker workflows, tests and the operating guides. Local provisioning and legacy backup/restore scripts were removed. The complete reviewed file list and current commit-specific runs are available on [PR 7](https://github.com/MRH-Studio/mrh-pdf-hub/pull/7/files).
+
+On application revision `7d1dc3e2ee47156c7671a2e31a402e0dfdce4c33`, the revised Debian 13 images built and the proxy probe passed. Redis, proxy and Tunnel each returned zero HIGH/CRITICAL findings. The server returned 47 HIGH, the engine 93 HIGH and one CRITICAL, and the backup 49 HIGH. The engine CRITICAL finding was Debian's libxml2 CVE-2026-6653 with no fixed package version in the report. Two backup findings were the same fixable x/net dependency embedded in mongodump and mongorestore. The next revision rebuilds both clients from the upstream 100.20.1 commit with x/net v0.62.0 and uses that build for the backup image and cloud tests. Remaining distribution findings continue to fail the production gate. [Image reports and Linux build](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49102847164) and [42 native tests and blocked Atlas suite](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49102847101).
+
+### Release gate after remediation
+
+Revision `19b6edd8e18023c2dcc8388f3ea0c5be38daa7fd` built all six Linux image targets. The two x/net findings disappeared. Trivy reported 47 HIGH for the server, 47 HIGH for backup, and 93 HIGH plus one CRITICAL for the engine. Redis, Nginx and Tunnel each reported zero HIGH/CRITICAL findings. None of the remaining findings listed a fixed package version in the scan. The unchanged threshold correctly failed Security. [Download the six image reports from the Security run](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49132555533).
+
+The native and configuration checks passed on Linux. The credential gate failed explicitly. Atlas connectivity, migrations, the full 44-tool browser/API suite, worker/Redis integration, live archive restore and production rollback remain **BLOCKED**. Provide the protected test credential, verify runner network access and rerun the checks. The patch does not authorize a deployment. [CI run](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49132555398).
+
+Three additional offline tests exercise archive retention with a failed dump, preservation of historical archives, temporary credential handling, production-target refusal and checksum rejection. They use local fixtures and a stub Database Tools command. The live backup test continues to require Atlas. The final Windows collection ran 77 cases in 41.90 seconds with 42 passed, 0 failed and 35 skipped. The skips require Atlas or unavailable Windows native tools. The two warnings came from Starlette and pyHanko.
+
+## Historical scope and evidence
 
 The supplied directory arrived without Git metadata. A local repository now exists on `main` with no remote and no historical commit. Git cannot identify the old 33-file diff from this snapshot. The verification used the existing source, temporary databases, generated files and test identities.
 

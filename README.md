@@ -6,19 +6,7 @@ The homepage, directory, mega menu, AI menu, conversion and editing categories, 
 
 ## Run locally
 
-The disposable preview runs a loopback-only web server, an authenticated MongoDB replica set, and a Python document worker. It uses the same processing code, reservation transactions, and private download checks as the deployment. Closing the preview normally removes its temporary database and files. Use the Compose installation for persistent accounts and orders.
-
-On Windows, from the project directory:
-
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe deploy\preview.py --port 8127
-```
-
-Open **http://127.0.0.1:8127**. The preview finds MongoDB through `MONGOD_BIN`, `PATH`, or the project-local QA binary under `.private/test-binaries`. Install MongoDB Community on a fresh checkout. LibreOffice, Tesseract, and Java with veraPDF enable their respective tools. The preview also recognizes the project-local copies used for verification. The preview polls MongoDB directly and disables external services. Guests can exercise the 14 standard tools up to their configured limits.
-
-Linux and macOS use `python3.12 -m venv .venv`, `.venv/bin/pip install -r requirements.txt`, and `.venv/bin/python deploy/preview.py --port 8127`. For full-stack local development on Linux, use the loopback Compose overlay in the [deployment guide](docs/DEPLOYMENT.md).
+Install the pinned Python dependencies and native PDF engines. Set `ATLAS_TEST_URI` in your shell to a dedicated Atlas test credential as described in [deployment](docs/DEPLOYMENT.md). Run `python deploy/preview.py --port 8127` and visit the loopback URL. The preview leases an empty test database, polls it for queued jobs and cleans up its own test data on exit. The Docker stack uses local Redis and Atlas via `MONGO_URI`. The PDF engine has no external network or database credential.
 
 ## Product behavior
 
@@ -57,7 +45,7 @@ On the VPS, document parsing runs in a separate container with networking disabl
 
 ## Delivery and verification
 
-The test suite covers all 44 catalog entries across engine, authorization, workflow, batch and provider-contract cases. Tests generate their documents at runtime, sign with a temporary test certificate, inspect outputs, and check for a valid archival report. Browser checks use a real browser, real uploads and authenticated download endpoints. Tests use temporary databases with their own ports. Test messages stay in the local outbox.
+The test suite covers all 44 catalog entries across engine, authorization, workflow, batch and provider-contract cases. Tests generate their documents at runtime, sign with a temporary test certificate, inspect outputs, and check for a valid archival report. Browser checks use a real browser, real uploads and authenticated download endpoints. Tests use dedicated Atlas test databases. Test messages stay in the local outbox.
 
 Live Gmail delivery, live NVIDIA output, Cloudflare edge policy, actual UPI receipt reconciliation, and Linux container restart persistence need verification in the owner’s environment. The owner-controlled VPS was unavailable here. Production capacity, the owner’s domain and organization policies also require confirmation. Local test results do not establish production capacity or provider authorization.
 
@@ -71,8 +59,8 @@ Live Gmail delivery, live NVIDIA output, Cloudflare edge policy, actual UPI rece
 - [All 44 catalog entries and their verification evidence](docs/FEATURE_MATRIX.md)
 - [Worker performance, Office latency and concurrent-user measurements](docs/PERFORMANCE.md)
 - [Security controls and external acceptance](docs/SECURITY.md)
-- [GitHub Actions, required checks, deployment secrets and manual rollback](docs/CI-CD.md)
+- [GitHub Actions, main-commit gates, self-hosted VPS deployment and rollback](docs/CI-CD.md)
 - [Coordinated MongoDB and private-file recovery](docs/RECOVERY.md)
 
-Use `python deploy/preview.py --smoke` with the native dependencies installed to run a loopback HTTP upload, private download and output check. For release validation, enable integration tests as described in the deployment guide. The local repository has no configured remote. Connecting it to GitHub, creating releases and deploying to the VPS are owner-controlled operations.
+Use `python deploy/preview.py --smoke` with the native dependencies installed to run a loopback HTTP upload, private download and output check. For release validation, enable integration tests as described in the deployment guide. Connecting it to GitHub, creating releases and deploying to the VPS are owner-controlled operations.
 # mrh-pdf-hub

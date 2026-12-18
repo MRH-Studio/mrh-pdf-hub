@@ -1,5 +1,7 @@
 # Catalog verification matrix
 
+The browser and database evidence below predates the Atlas cutover. The Linux native-document suite runs on the Atlas branch. End-to-end acceptance for accounts, live jobs and recovery uses the dedicated Atlas suite. See the [current verification report](VERIFICATION.md) for its execution status.
+
 All 44 entries below refer to slugs in [the public catalog](../web/catalog.json). The browser test visits each tool as an authenticated user. It checks the upload interface on 43 routes and the builder on the workflow route. The browser performs an actual compression upload and download. The other processing witnesses come from the engine and service tests. Rows describe the strongest output check actually exercised.
 
 For each row the service suite submits through `POST /api/jobs` with a Premium test account, rejects an invalid options shape, enforces a concurrent limit, and denies another session's download. It cancels the job, checks the unavailable download, advances expiry and checks removal of its private directory. The suite also checks each catalog entry's server-side Guest and Free entitlement decision. Daily limits, tool disabling, nested permissions, storage reservations and workflow trials have separate service cases. The tests do not enumerate every plan, malformed file and browser option combination for each tool.

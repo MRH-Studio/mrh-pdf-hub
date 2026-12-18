@@ -9,9 +9,6 @@ root = Path(__file__).resolve().parent.parent
 values = {
     k: secrets.token_hex(32)
     for k in (
-        "MONGO_ROOT_PASSWORD",
-        "MONGO_APP_PASSWORD",
-        "MONGO_BACKUP_PASSWORD",
         "REDIS_PASSWORD",
     )
 }

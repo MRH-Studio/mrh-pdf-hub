@@ -8,10 +8,12 @@ permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   checks:
     name: CI checks
+    environment: atlas-integration
+    concurrency: {group: atlas-suite, cancel-in-progress: false}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
@@ -44,15 +46,29 @@ jobs:
       - run: |
           bash deploy/ci-report.sh workflows actionlint
           for script in deploy/*.sh; do bash -n "$script"; done
+          bash deploy/check-rollback.sh
           bash deploy/ci-native.sh
-      - name: Test on a disposable replica set and Redis
+      - name: Exercise native documents without database credentials
+        run: |
+          bash deploy/ci-report.sh documents python -m pytest -q --junitxml=reports/documents.xml tests/test_documents.py tests/test_atlas_config.py tests/test_atlas_archive.py
+          python -c "from xml.etree.ElementTree import parse; s=parse('reports/documents.xml').find('testsuite'); assert int(s.get('skipped')) == 0"
+      - name: Test on dedicated Atlas namespaces and Redis
         env:
+          ATLAS_TEST_URI: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.ATLAS_TEST_URI || '' }}
           MRH_INTEGRATION: '1'
           MRH_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}/15
         run: |
+          test -n "$ATLAS_TEST_URI" || { echo "::error::BLOCKED - dedicated Atlas test credential is unavailable"; exit 1; }
           mkdir -p reports
+          docker build --target database-tools -t mrh-ci:atlas-tools .
+          tools_container=$(docker create mrh-ci:atlas-tools)
+          trap 'docker rm "$tools_container" >/dev/null' EXIT
+          for tool in mongodump mongorestore; do
+            docker cp "$tools_container:/tools/$tool" "$RUNNER_TEMP/mrh-native/$tool"
+            "$RUNNER_TEMP/mrh-native/$tool" --version
+          done
           bash deploy/ci-report.sh tests python -m pytest -ra --tb=short --junitxml=reports/tests.xml tests
-          python -c "from xml.etree.ElementTree import parse; s=parse('reports/tests.xml').find('testsuite'); assert int(s.get('tests')) >= 66 and sum(int(s.get(k)) for k in ('skipped','failures','errors')) == 0"
+          python -c "from xml.etree.ElementTree import parse; s=parse('reports/tests.xml').find('testsuite'); assert int(s.get('tests')) >= 77 and sum(int(s.get(k)) for k in ('skipped','failures','errors')) == 0"
       - name: Record gate status
         if: ${{ !cancelled() && github.event.repository.private }}
         env:

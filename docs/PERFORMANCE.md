@@ -1,5 +1,7 @@
 # Worker capacity and conversion latency
 
+These measurements predate the Atlas cutover. To repeat them, set the dedicated test credential described in [deployment](DEPLOYMENT.md). Atlas round-trip latency and the VPS workload require fresh measurements before using these figures for capacity planning.
+
 The Windows test host reported four logical CPUs and two worker slots. Each synthetic user uploaded a small generated PDF through a separate authenticated API client. The test used in-process HTTP transport, a temporary MongoDB replica set, the real worker and native subprocesses. It downloaded each result and checked the first page's rotation. This workload excludes public network, Tunnel, Redis and VPS storage latency.
 
 | Simultaneous users | Completed | API submission p95 (s) | Batch wall time (s) | Peak worker tree RSS (MB) | Peak job files (MB) | Sampled tree CPU (s) |
