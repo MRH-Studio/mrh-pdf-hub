@@ -31,9 +31,9 @@ ADD https://github.com/mongodb/mongo-tools.git#99fd6bc7140e31e0287a9b4ef7e03194d
 WORKDIR /src
 RUN apt-get update && apt-get install -y --no-install-recommends libkrb5-dev && rm -rf /var/lib/apt/lists/*
 ENV GOFLAGS=-mod=mod
-RUN go get golang.org/x/net@v0.62.0 && go mod verify && mkdir -p /tools/licenses && \
+RUN go get golang.org/x/net@v0.64.0 && go mod verify && mkdir -p /tools/licenses && \
     for tool in mongodump mongorestore; do \
-        go build -trimpath -tags gssapi,failpoints -ldflags="-s -w -X main.VersionStr=100.20.1+mrh.1 -X main.GitCommit=99fd6bc7140e31e0287a9b4ef7e03194d834c7f0" -o "/tools/$tool" "./$tool/main" || exit 1; \
+        go build -trimpath -tags gssapi,failpoints -ldflags="-s -w -X main.VersionStr=100.20.1+mrh.2 -X main.GitCommit=99fd6bc7140e31e0287a9b4ef7e03194d834c7f0" -o "/tools/$tool" "./$tool/main" || exit 1; \
     done && find . -maxdepth 1 -type f \( -iname 'license*' -o -iname '*notice*' \) -exec cp {} /tools/licenses/ \;
 FROM python-builder AS backup-deps
 RUN pip install --no-cache-dir "$(grep '^pymongo==' requirements.txt)"

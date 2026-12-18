@@ -2,6 +2,10 @@
 
 ## Current production gates
 
+The [hosted Atlas recovery job on dd53de7](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/50323731127/job/155233671401) passed with the dedicated test credential. It verified the isolated worker, Redis, a real PDF rotation, persistence after service recreation, private downloads, backup and restoration. The [image scan](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/50323731127/job/155233671044) identified two new HIGH findings in each of the two backup binaries. The follow-up build uses x/net v0.64.0 and retains the HIGH and CRITICAL gate.
+
+## Earlier verification
+
 Hosted run [49170498640](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49170498640) passed the six-image build, network-isolated native engine tests, proxy recovery and HIGH/CRITICAL Trivy threshold on Ubuntu 24.04. Server, backup and engine each cleared their previously recorded findings. The Atlas stack-and-recovery job stopped at the missing dedicated test credential. [CI](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/49170498653) also stopped at that gate. No live restore, production rollout or public health result has been established. Earlier results below describe the revisions tested at the time.
 
 
