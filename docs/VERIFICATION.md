@@ -2,6 +2,8 @@
 
 ## Current production gates
 
+Main commit `7c1ee6e` passed [all 80 CI tests](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/50332762669) and [Security, all six image scans and live Atlas recovery](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/50332762744). [Deployment](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/50332762816) reached Public-server-1 and stopped before activation because the dedicated directory was missing. The first-install workflow now prepares the directory and protects existing keys.
+
 The [hosted Atlas recovery job on dd53de7](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/50323731127/job/155233671401) passed with the dedicated test credential. It verified the isolated worker, Redis, a real PDF rotation, persistence after service recreation, private downloads, backup and restoration. The [image scan](https://github.com/MRH-Studio/mrh-pdf-hub/actions/runs/50323731127/job/155233671044) identified two new HIGH findings in each of the two backup binaries. The follow-up build uses x/net v0.64.0 and retains the HIGH and CRITICAL gate.
 
 ## Earlier verification

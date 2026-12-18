@@ -8,9 +8,8 @@ project=mrh-pdf-hub
 history="$root/.mrh-releases"
 sha=${1:?verified main SHA required}
 [[ $sha =~ ^[0-9a-f]{40}$ && $(git rev-parse HEAD) == "$sha" ]]
-[[ $(realpath -e "$root") == "$root" && $(realpath -e "$data") == "$data" ]]
-[[ $(realpath -e "$root/.env") == "$root/.env" && -r "$root/.env" ]]
-[[ $(stat -c %a "$root/.env") =~ ^[46]00$ ]]
+[[ $(realpath -m "$root") == "$root" && $(realpath -m "$data") == "$data" ]]
+mkdir -p "$root"
 [[ $(realpath -m "$history") == "$history" && ! -L "$root/.mrh-deploy.lock" ]]
 exec 9>"$root/.mrh-deploy.lock"
 flock -n 9 || { echo "Another PDF Hub deployment is active"; exit 1; }
@@ -26,7 +25,6 @@ cpu=$(nproc)
 ram=$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)
 disk=$(df -Pk "$docker_root" | awk 'END {print $4}')
 echo "Available CPU threads: $cpu; memory: $ram KiB; Docker filesystem: $disk KiB"
-((cpu >= 2 && ram >= 2097152 && disk >= 8388608)) || { echo "Insufficient capacity for image build and service activation"; exit 1; }
 for kind in container network volume; do
     count=$(docker "$kind" ls -q | wc -l)
     echo "$count existing Docker $kind objects"
@@ -40,6 +38,8 @@ for net in private ingress outbound; do
         [[ $(docker network inspect -f '{{index .Labels "com.docker.compose.project"}}' "$id") == "$project" ]]
     fi
 done
+python3 deploy/init_env.py --production "$root" "$data" "${oldids:+installed}"
+((cpu >= 2 && ram >= 2097152 && disk >= 8388608)) || { echo "Insufficient capacity for image build and service activation"; exit 1; }
 compose=(docker compose -p "$project" --project-directory "$root" --env-file "$root/.env" --profile production)
 services=(migrate api worker housekeeping engine redis proxy tunnel backup)
 declare -A targets=([migrate]=server [api]=server [worker]=server [housekeeping]=server [engine]=engine [redis]=redis-service [proxy]=proxy-service [tunnel]=tunnel-service [backup]=backup)
@@ -91,19 +91,14 @@ for target in server engine backup redis-service proxy-service tunnel-service; d
     docker build --pull --target "$target" -t "$tag" .
     trivy image --image-src docker --no-progress --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$tag"
 done
-# Storage is prepared once by its owner. Inspect existing ownership through a single
-# read-only bind before Compose has an opportunity to create missing directories.
-docker run --rm --read-only --network none --user 0:0 --cap-drop ALL --cap-add DAC_OVERRIDE \
-    --security-opt no-new-privileges --mount "type=bind,src=$data,dst=$data,readonly" \
-    "mrh-pdf-hub-server:${release##*/}" python -c 'from pathlib import Path
-import sys
-root = Path(sys.argv[1])
-for name in ("Database/Redis Users PDF Payments Receipts Workflows Support Branding Config Logs "
-             "Backups/MongoDB PDF/Guest PDF/Users Payments/payment-qr Support/Attachments Config/ipc "
-             "Logs/Application Logs/Security Logs/Workers").split():
-    p = root / name
-    if p.resolve() != p or not p.is_dir() or p.stat().st_uid != (999 if name == "Database/Redis" else 10001):
-        sys.exit("Review Project-2 storage: " + name)' "$data"
+# The scanned image sees only Project-2. prepare.sh creates missing directories
+# and rejects mismatched ownership instead of changing existing permissions.
+mkdir -p "$data"
+[[ $(realpath -e "$data") == "$data" ]]
+docker run -i --rm --read-only --network none --user 0:0 --cap-drop ALL \
+    --cap-add DAC_OVERRIDE --cap-add CHOWN --security-opt no-new-privileges \
+    --mount "type=bind,src=$data,dst=$data" \
+    "mrh-pdf-hub-server:${release##*/}" bash -s < deploy/prepare.sh
 current_main=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
 [[ $current_main == "$sha" ]] || { echo "Main changed during build"; exit 1; }
 unset GH_TOKEN
