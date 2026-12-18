@@ -22,9 +22,9 @@ Budget VPS memory for Redis and native document processing. Allow Atlas DNS SRV/
 ## Initialize
 
 1. Install current Docker Engine with Compose v2 and BuildKit support for checksum-verified remote assets. Use the deployment account for source and restrict the environment file to the owner.
-2. Run `python3 deploy/init_env.py` once from the source checkout. It creates `.env` with a random Redis password and a Fernet key and refuses to replace an existing file. Keep a private recovery copy of these values.
+2. For a manual installation run `python3 deploy/init_env.py` once from the source checkout. For an empty automatic installation, the first Deploy run creates the dedicated application folder and private environment file. It creates `.env` with a random Redis password and a Fernet key and refuses to replace an existing file. Keep a private recovery copy of these values.
 3. Set the values below in `.env`. Use the exact HTTPS origin with no trailing path. Never commit the file.
-4. Run `sudo bash deploy/prepare.sh`. It initializes only the Project-2 tree. Existing directories with different ownership require review. The application and engine run as UID/GID 10001. Redis uses its image service account. Confirm image UIDs before switching images.
+4. Deploy runs the storage preparation inside the scanned server container. For a manual installation run `sudo bash deploy/prepare.sh`. It initializes only the Project-2 tree. Existing directories with different ownership require review. The application and engine run as UID/GID 10001. Redis uses its image service account. Confirm image UIDs before switching images.
 5. Validate `docker compose config --quiet`. Rendering the whole effective configuration can expose secrets in terminal logs.
 6. Use the gated Deploy workflow on main for the initial build and rollout. The migration service applies the existing validators, indexes, TTL policies and defaults to Atlas. App settings use insert-only defaults.
 

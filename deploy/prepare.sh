@@ -10,8 +10,8 @@ make_private() {
     test "$(realpath -m "$path")" = "$path" || exit 1
     if [[ ! -d "$path" ]]; then
         mkdir -p "$path"
-        chown "$owner" "$path"
         chmod 700 "$path"
+        chown "$owner" "$path"
     else
         test "$(stat -c %u "$path")" = "${owner%:*}" || { echo "Review existing ownership: $path"; exit 1; }
     fi
