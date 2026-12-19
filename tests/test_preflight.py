@@ -200,7 +200,8 @@ def test_compact_capacity_recovers_only_after_two_safe_samples(monkeypatch):
     assert not preflight.admit(services(), attempts=2)
 
 
-def test_public_origin_always_uses_https():
+def test_public_origin_always_uses_https(monkeypatch):
+    monkeypatch.setattr("deploy.runtime.ingress_host", lambda port: "localhost")
     from deploy.runtime import normalize
 
     for value in (
@@ -224,3 +225,19 @@ def test_public_origin_always_uses_https():
     ):
         with pytest.raises(SystemExit):
             normalize("PUBLIC_ORIGIN", value)
+
+
+def test_connector_endpoint_keeps_private_port_separate(monkeypatch):
+    from deploy.runtime import backend_port, overrides
+
+    source = {"MRH_DEPLOY_PUBLIC_ORIGIN": "http://pdf.example:18746"}
+    assert overrides(source)["PUBLIC_ORIGIN"] == "https://pdf.example"
+    source["MRH_DEPLOY_PUBLIC_ORIGIN"] = "http://127.0.0.1:18747"
+    monkeypatch.setattr("deploy.runtime.ingress_host", lambda port: "mrh.example")
+    assert backend_port(source) == 18747
+    assert overrides(source)["PUBLIC_ORIGIN"] == "https://mrh.example"
+    source["MRH_DEPLOY_PUBLIC_HOSTNAME"] = "public.example"
+    assert overrides(source)["PUBLIC_ORIGIN"] == "https://public.example"
+    source["MRH_DEPLOY_PUBLIC_ORIGIN"] = "http://localhost:4000"
+    with pytest.raises(SystemExit):
+        backend_port(source)

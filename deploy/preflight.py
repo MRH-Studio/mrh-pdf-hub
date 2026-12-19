@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from deploy.production_config import validate
-from deploy.runtime import KEYS, overrides, verify_render, verify_target
+from deploy.runtime import KEYS, backend_port, overrides, verify_render, verify_target
 
 ROOT = Path("/home/mrh123/apps/mrh-pdf-hub")
 SOURCE = Path(__file__).resolve().parents[1]
@@ -108,6 +108,7 @@ def render(env_file):
     }
     selected = overrides(os.environ)
     clean.update(selected)
+    clean["MRH_PROXY_PORT"] = str(backend_port(os.environ))
     result = subprocess.run(
         [
             "docker",
@@ -147,7 +148,7 @@ def render(env_file):
     return config
 
 
-def check_origin_port():
+def check_origin_port(port=18746):
     # A previous PDF Hub proxy may already own this exact loopback binding.
     try:
         rows = subprocess.check_output(
@@ -164,7 +165,7 @@ def check_origin_port():
             text=True,
         )
         if (
-            "127.0.0.1:18746->8080/tcp" in rows.strip().split(", ")
+            f"127.0.0.1:{port}->8080/tcp" in rows.strip().split(", ")
             and rows.strip().count("->") == 1
         ):
             return []
@@ -172,10 +173,10 @@ def check_origin_port():
         return ["Could not check existing PDF Hub proxy bindings"]
     try:
         with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 18746))
+            probe.bind(("127.0.0.1", port))
     except OSError as exc:
-        return [f"Cannot bind PDF Hub at 127.0.0.1:18746 (errno {exc.errno})"]
-    print("PDF Hub loopback port 18746 is available.")
+        return [f"Cannot bind PDF Hub at 127.0.0.1:{port} (errno {exc.errno})"]
+    print(f"PDF Hub loopback port {port} is available.")
     return []
 
 
@@ -276,7 +277,7 @@ def main():
             validate(config, SOURCE)
         except ValueError as exc:
             errors.append(str(exc))
-        errors.extend(check_origin_port())
+        errors.extend(check_origin_port(backend_port(os.environ)))
     if not errors:
         errors.extend(admit(services, stage))
     if not errors and sys.argv[1:] == ["--initialize"]:

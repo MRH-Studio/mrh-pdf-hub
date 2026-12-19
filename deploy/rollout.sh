@@ -33,7 +33,7 @@ for kind in container network volume; do
     count=$(docker "$kind" ls -q | wc -l)
     echo "$count existing Docker $kind objects"
 done
-echo "$(ss -Hltn | wc -l) listening TCP endpoints; production uses loopback 18746 only"
+echo "$(ss -Hltn | wc -l) listening TCP endpoints; production uses one validated loopback port"
 oldids=$(docker ps -aq --filter "label=com.docker.compose.project=$project")
 for net in private ingress outbound; do
     id=$(docker network ls --filter "name=^${project}_${net}$" --format '{{.ID}}')

@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from app.atlas import deployment_uri, settings
@@ -19,7 +20,7 @@ KEYS = (
 )
 
 
-def normalize(key, value):
+def normalize(key, value, *, backend=False):
     value = value.strip().lstrip("\ufeff").strip()
     if key in ("PUBLIC_ORIGIN", "MONGO_URI") and value.startswith("{"):
         try:
@@ -51,11 +52,54 @@ def normalize(key, value):
         except ValueError as error:
             raise SystemExit("MONGO_URI rejected: " + str(error)) from None
     if key == "PUBLIC_ORIGIN":
-        return secure_origin(value)
+        return secure_origin(value, backend=backend)
     return value
 
 
-def secure_origin(value):
+def ingress_host(port):
+    # Only a unique, direct, hostname-to-loopback rule can identify this app.
+    # Never edit existing connector configuration or log any of its contents.
+    names = set()
+    for parent in (
+        Path("/etc/cloudflared"),
+        Path("/usr/local/etc/cloudflared"),
+        Path.home() / ".cloudflared",
+    ):
+        for filename in ("config.yml", "config.yaml"):
+            try:
+                path = parent / filename
+                if (
+                    path.is_symlink()
+                    or not path.is_file()
+                    or path.stat().st_size > 262144
+                ):
+                    continue
+                content = path.read_text("utf8")
+            except (OSError, UnicodeError):
+                continue
+            for item in re.split(r"(?m)^\s*-\s+", content)[1:]:
+                host = re.search(
+                    r"(?m)^\s*hostname:\s*['\"]?([a-zA-Z0-9.-]+)['\"]?\s*$", item
+                )
+                service = re.search(
+                    r"(?m)^\s*service:\s*['\"]?http://(?:localhost|127\.0\.0\.1):(\d+)/?['\"]?\s*$",
+                    item,
+                )
+                if (
+                    host
+                    and service
+                    and int(service[1]) == port
+                    and not re.search(r"(?m)^\s*path:", item)
+                ):
+                    names.add(host[1])
+    if len(names) != 1:
+        raise SystemExit(
+            "No unique public hostname for this loopback endpoint. Set the PDF_HUB_PUBLIC_HOSTNAME repository variable."
+        )
+    return names.pop()
+
+
+def secure_origin(value, *, backend=False):
     # The connector uses HTTP on host loopback. The externally visible origin
     # must use verified HTTPS even if the supplied hostname has an HTTP prefix.
     value = value.strip("\ufeff\u200b \t")
@@ -75,12 +119,16 @@ def secure_origin(value):
         port = url.port
     except (ValueError, UnicodeError):
         raise SystemExit("PUBLIC_ORIGIN has a malformed hostname or port.") from None
-    if port not in (None, 80, 443):
-        raise SystemExit(
-            "PUBLIC_ORIGIN must use the public hostname, without a backend port."
-        )
+    if backend:
+        if port in (None, 80, 443):
+            return 18746
+        if port < 1024 or port == 4000:
+            raise SystemExit("Reserved port cannot be used as the PDF Hub backend.")
+        return port
     if url.path.strip("/"):
         raise SystemExit("PUBLIC_ORIGIN contains a non-root URL path.")
+    if host in ("localhost", "127.0.0.1", "::1") and port and port >= 1024:
+        host = ingress_host(port).lower()
     labels = host.split(".")
     if (
         len(labels) < 2
@@ -96,6 +144,11 @@ def secure_origin(value):
     return "https://" + host
 
 
+def backend_port(source):
+    value = source.get("MRH_DEPLOY_PUBLIC_ORIGIN")
+    return normalize("PUBLIC_ORIGIN", value, backend=True) if value else 18746
+
+
 def overrides(source):
     if (
         source.get("GITHUB_ACTIONS") == "true"
@@ -106,6 +159,8 @@ def overrides(source):
     selected = {}
     for key in KEYS:
         raw = source.get("MRH_DEPLOY_" + key)
+        if key == "PUBLIC_ORIGIN" and source.get("MRH_DEPLOY_PUBLIC_HOSTNAME"):
+            raw = source["MRH_DEPLOY_PUBLIC_HOSTNAME"]
         if raw:
             selected[key] = normalize(key, raw)
             if not selected[key]:
@@ -150,4 +205,5 @@ if __name__ == "__main__":
     for key in KEYS:
         env.pop(key, None)
     env.update(overrides(env))
+    env["MRH_PROXY_PORT"] = str(backend_port(env))
     os.execvpe("bash", ["bash", "deploy/rollout.sh", sys.argv[1]], env)
