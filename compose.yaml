@@ -4,7 +4,7 @@ x-app: &app
   environment: &environment
     MRH_FILE_LOGS: "1"
     DATA_ROOT: /data/mrh
-    PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-${MRH_DEPLOY_PUBLIC_ORIGIN:?Set the public origin}}
+    PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-${MRH_DEPLOY_PUBLIC_ORIGIN:-}}
     DATA_KEY: ${DATA_KEY:?Generate an encryption key}
     OWNER_EMAIL: ${OWNER_EMAIL:-${MRH_DEPLOY_OWNER_EMAIL:-}}
     SMTP_USER: ${SMTP_USER:-${MRH_DEPLOY_SMTP_USER:-}}
@@ -13,7 +13,7 @@ x-app: &app
     NVIDIA_BASE_URL: ${NVIDIA_BASE_URL:-https://integrate.api.nvidia.com/v1}
     ADMIN_EMAILS: ${ADMIN_EMAILS:-${MRH_DEPLOY_ADMIN_EMAILS:-}}
     TRUST_TUNNEL_CLIENT_IP: ${TRUST_TUNNEL_CLIENT_IP:-0}
-    MONGO_URI: ${MONGO_URI:-${MRH_DEPLOY_MONGO_URI:?Set the Atlas connection URI}}
+    MONGO_URI: ${MONGO_URI:-${MRH_DEPLOY_MONGO_URI:-}}
     REDIS_URL: redis://:${REDIS_PASSWORD:?Generate local secrets}@redis:6379/0
     ENGINE_SOCKET: /ipc/engine.sock
   init: true
@@ -111,7 +111,7 @@ services:
     build: {context: ., target: backup}
     depends_on: {migrate: {condition: service_completed_successfully}}
     networks: [outbound]
-    environment: {MONGO_URI: "${MONGO_URI:-${MRH_DEPLOY_MONGO_URI:?Set the Atlas connection URI}}"}
+    environment: {MONGO_URI: "${MONGO_URI:-${MRH_DEPLOY_MONGO_URI:-}}"}
     volumes:
       - /home/mrh123/data/Project-2/Backups/MongoDB:/backups
     user: "10001:10001"

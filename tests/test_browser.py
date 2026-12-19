@@ -143,7 +143,17 @@ def test_desktop_mobile_and_guest_job(database, pdf, monkeypatch):
             database.admin_users.insert_one({"_id": email, "enabled": True, "role": "super_admin"})
             assert tab.request.get(origin + "/api/admin/overview").status == 403
             monkeypatch.setenv("ADMIN_EMAILS", email)
-            tab.goto(origin + "/admin")
+            database.settings.update_one({"_id": "site"}, {"$set": {"maintenance": True}})
+            try:
+                tab.context.clear_cookies()
+                tab.goto(origin + "/login?next=%2Fadmin")
+                tab.get_by_label("Email address").fill(email)
+                tab.get_by_label("Password", exact=True).fill(password)
+                tab.locator("#auth button[type=submit]").click()
+                expect(tab).to_have_url(origin + "/admin")
+            finally:
+                database.settings.update_one({"_id": "site"}, {"$set": {"maintenance": False}})
+            tab.reload()
             sections = tab.locator("[data-section]")
             expect(sections.first).to_be_visible()
             names = sections.all_text_contents()
