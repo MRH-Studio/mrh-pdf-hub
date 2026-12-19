@@ -48,6 +48,14 @@ def validate(config, release):
         if net.get("external") or net["name"] != "mrh-pdf-hub_" + name:
             raise ValueError("External or shared production network")
     validate_ports(services)
+    if (release / "images.yml").is_file():
+        for service in services.values():
+            if (
+                service.get("pull_policy") != "never"
+                or service.get("build")
+                or not service.get("image", "").startswith("mrh-pdf-hub-")
+            ):
+                raise ValueError("Production requires locally staged PDF Hub images")
     for name, service in services.items():
         if service.get("container_name") or service.get("privileged"):
             raise ValueError(

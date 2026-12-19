@@ -46,6 +46,20 @@ jobs:
           else:
               raise RuntimeError("Incomplete private configuration passed preflight")
           PY
+      - name: Validate offline release configuration
+        env:
+          MONGO_URI: mongodb+srv://fixture:fixture@config.mongodb.net/mrh_ci
+        run: |
+          set -euo pipefail
+          release=$PWD
+          source deploy/image-overrides.sh
+          write_images "$release" candidate > images.yml
+          docker compose -f compose.yaml -f compose.low-memory.yaml -f compose.compact.yaml -f compose.production.yaml -f images.yml config --format json | python -c '
+          import json,sys
+          services = json.load(sys.stdin)["services"]
+          assert len(services) == 6
+          assert all(service.get("pull_policy") == "never" and not service.get("build") for service in services.values())
+          '
       - name: Build and inspect local images
         id: images
         run: bash deploy/images.sh build

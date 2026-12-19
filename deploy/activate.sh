@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sourced by rollout.sh while its namespace lock is held.
 check_stack() {
-    "$@" up -d --pull never --no-build --wait --wait-timeout 300 || return 1
+    "$@" up -d --no-build --wait --wait-timeout 300 || return 1
     "$@" exec -T proxy wget -qO /dev/null http://127.0.0.1:8080/health/ready || return 1
     echo "PDF Hub proxy and local API ready"
     "$@" exec -T api python - < "$release/deploy/public_smoke.py" || return 1
@@ -24,7 +24,7 @@ if [[ -n $oldids ]]; then
 fi
 # Run the scoped, checksum-verified snapshot before migration. A unique subdirectory
 # preserves all earlier deployment archives and scheduled backups.
-"${candidate[@]}" run --rm --pull never --no-deps -T -e "BACKUP_DIR=/backups/deployments/${release##*/}" backup predeploy
+"${candidate[@]}" run --rm --no-deps -T -e "BACKUP_DIR=/backups/deployments/${release##*/}" backup predeploy
 check_stack "${candidate[@]}"
 ln -s "$release/images.yml" "$release/active.next"
 mv -Tf "$release/active.next" "$active"

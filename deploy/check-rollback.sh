@@ -13,6 +13,7 @@ for scenario in update-failure stability-failure bootstrap-failure snapshot-fail
     if [[ $scenario == bootstrap-failure ]]; then oldids=; fi
     sha=fixture
     candidate_cmd() {
+        [[ " $* " != *" --pull "* ]] || return 2
         echo "candidate:$1" >> "$release/trace"
         if [[ $scenario == snapshot-failure && $1 == run ]]; then return 1; fi
         if [[ $scenario != stability-failure && $scenario == *-failure && $1 == exec ]]; then return 1; fi

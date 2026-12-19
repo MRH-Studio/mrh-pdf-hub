@@ -44,20 +44,7 @@ for net in private ingress outbound; do
 done
 python3 deploy/init_env.py --production "$root" "$data" "${oldids:+installed}"
 compose=(docker compose -p "$project" --project-directory "$root" --env-file "$root/.env" --profile production)
-services=(migrate api engine redis proxy backup)
-declare -A targets=([migrate]=server [api]=server [engine]=engine [redis]=redis-service [proxy]=proxy-service [backup]=backup)
-write_images() {
-    local source=$1 mode=$2 svc image
-    echo 'services:'
-    for svc in "${services[@]}"; do
-        if [[ $mode == candidate ]]; then image="mrh-pdf-hub-${targets[$svc]}:${release##*/}"
-        else image="mrh-pdf-hub-previous-$svc:${release##*/}"; fi
-        printf '  %s:\n    image: %s\n' "$svc" "$image"
-        if [[ $svc == proxy ]]; then
-            printf '    volumes:\n      - %s/deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro\n' "$source"
-        fi
-    done
-}
+source "$release/deploy/image-overrides.sh"
 write_images "$release" candidate > "$release/images.yml"
 candidate=("${compose[@]}" -f "$release/compose.yaml" -f "$release/compose.low-memory.yaml" -f "$release/compose.compact.yaml" -f "$release/compose.production.yaml" -f "$release/images.yml")
 "${candidate[@]}" config --format json 2>/dev/null | python3 -m deploy.production_config "$release"
