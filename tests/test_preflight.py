@@ -198,3 +198,29 @@ def test_compact_capacity_recovers_only_after_two_safe_samples(monkeypatch):
     )
     assert preflight.admit(services(), attempts=3)
     assert not preflight.admit(services(), attempts=2)
+
+
+def test_public_origin_always_uses_https():
+    from deploy.runtime import normalize
+
+    for value in (
+        "http://pdf.example",
+        "https://pdf.example/",
+        "Pdf.Example",
+        "PUBLIC_ORIGIN='http://pdf.example:80/'",
+        "//pdf.example:443/",
+        "[PDF](https://pdf.example)",
+        "https//pdf.example",
+    ):
+        assert normalize("PUBLIC_ORIGIN", value) == "https://pdf.example"
+    for value in (
+        "http://127.0.0.1:18746",
+        "localhost",
+        "file:///etc/passwd",
+        "https://a@b.example",
+        "https://pdf.example?secret=1",
+        "https://pdf.example/unrelated",
+        "http://10.0.0.1",
+    ):
+        with pytest.raises(SystemExit):
+            normalize("PUBLIC_ORIGIN", value)

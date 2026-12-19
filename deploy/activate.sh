@@ -3,6 +3,7 @@
 check_stack() {
     "$@" up -d --pull never --no-build --wait --wait-timeout 300 || return 1
     "$@" exec -T proxy wget -qO /dev/null http://127.0.0.1:8080/health/ready || return 1
+    echo "PDF Hub proxy and local API ready"
     "$@" exec -T api python - < "$release/deploy/public_smoke.py" || return 1
     check_stability "$@" || return 1
 }

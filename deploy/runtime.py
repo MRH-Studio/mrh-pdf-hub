@@ -37,7 +37,11 @@ def normalize(key, value):
             value = value.strip(chr(96)).strip()
         label = "(?:MONGO_URI|MONGODB_URI)" if key == "MONGO_URI" else key
         value = re.sub(
-            r"^(?:export\s+)?" + label + r"\s*[:=]\s*", "", value, count=1, flags=re.IGNORECASE
+            r"^(?:export\s+)?" + label + r"\s*[:=]\s*",
+            "",
+            value,
+            count=1,
+            flags=re.IGNORECASE,
         )
     if any(ord(c) < 32 for c in value):
         raise SystemExit("Unexpected multiline setting " + key)
@@ -47,23 +51,49 @@ def normalize(key, value):
         except ValueError as error:
             raise SystemExit("MONGO_URI rejected: " + str(error)) from None
     if key == "PUBLIC_ORIGIN":
-        if re.fullmatch(r"[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?::443)?/?", value):
-            value = "https://" + value
-        try:
-            parts = urlsplit(value)
-            if (
-                parts.scheme == "https"
-                and parts.hostname
-                and parts.port in (None, 443)
-                and parts.username is None
-                and parts.path in ("", "/")
-                and not any(c in value for c in "?#\\")
-                and re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", parts.hostname)
-            ):
-                value = "https://" + parts.hostname
-        except ValueError:
-            pass
+        return secure_origin(value)
     return value
+
+
+def secure_origin(value):
+    # The connector uses HTTP on host loopback. The externally visible origin
+    # must use verified HTTPS even if the supplied hostname has an HTTP prefix.
+    value = value.strip("\ufeff\u200b \t")
+    link = re.fullmatch(r"\[[^\]]+\]\(([^()]+)\)", value)
+    if link:
+        value = link[1]
+    if value.startswith("<") and value.endswith(">"):
+        value = value[1:-1]
+    if any(c in value for c in "?#@\\") or any(c.isspace() for c in value):
+        raise SystemExit(
+            "PUBLIC_ORIGIN contains credentials, a query, whitespace or a fragment."
+        )
+    value = re.sub(r"^(?:https?:?/{1,2}|//)", "", value, flags=re.IGNORECASE)
+    try:
+        url = urlsplit("https://" + value)
+        host = (url.hostname or "").rstrip(".").encode("idna").decode("ascii").lower()
+        port = url.port
+    except (ValueError, UnicodeError):
+        raise SystemExit("PUBLIC_ORIGIN has a malformed hostname or port.") from None
+    if port not in (None, 80, 443):
+        raise SystemExit(
+            "PUBLIC_ORIGIN must use the public hostname, without a backend port."
+        )
+    if url.path.strip("/"):
+        raise SystemExit("PUBLIC_ORIGIN contains a non-root URL path.")
+    labels = host.split(".")
+    if (
+        len(labels) < 2
+        or len(host) > 253
+        or labels[-1].isdigit()
+        or labels[-1] in ("local", "localhost", "internal")
+        or any(
+            not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+            for label in labels
+        )
+    ):
+        raise SystemExit("PUBLIC_ORIGIN requires a public DNS hostname.")
+    return "https://" + host
 
 
 def overrides(source):
