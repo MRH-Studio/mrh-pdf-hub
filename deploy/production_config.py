@@ -29,7 +29,7 @@ def validate_ports(services):
         if name == "proxy" and (
             len(ports) != 1
             or ports[0].get("host_ip") != "127.0.0.1"
-            or str(ports[0].get("published")) != "18080"
+            or str(ports[0].get("published")) != "18746"
             or ports[0].get("target") != 8080
             or ports[0].get("protocol") != "tcp"
         ):
@@ -89,27 +89,46 @@ def validate(config, release):
             raise ValueError
     except ValueError:
         raise ValueError("Invalid DATA_KEY") from None
+    errors = []
     for field in ("PUBLIC_ORIGIN", "NVIDIA_BASE_URL"):
         try:
-            origin = urlsplit(env[field])
-            if (
-                origin.scheme != "https"
-                or not origin.hostname
-                or origin.query
-                or origin.fragment
-                or origin.username
-                or origin.password
-                or origin.port not in (None, 443)
-                or (field == "PUBLIC_ORIGIN" and origin.path)
-            ):
-                raise ValueError
-        except ValueError:
-            raise ValueError("Invalid HTTPS setting: " + field) from None
-    _, database = settings(env["MONGO_URI"])
-    if database != "mrh_pdf_hub":
-        raise ValueError(
-            "MONGO_URI must select the dedicated mrh_pdf_hub Atlas database"
+            validate_https(field, env[field])
+        except ValueError as exc:
+            errors.append(str(exc))
+    try:
+        _, database = settings(env["MONGO_URI"])
+        if database != "mrh_pdf_hub":
+            errors.append(
+                "MONGO_URI must select the dedicated mrh_pdf_hub Atlas database"
+            )
+    except ValueError:
+        errors.append(
+            "MONGO_URI requires a credentialed Atlas SRV URI with verified TLS"
         )
+    if errors:
+        raise ValueError(". ".join(errors))
+
+
+def validate_https(field, value):
+    # Report only the setting name and the violated rule, never its contents.
+    reason = "malformed URL"
+    try:
+        origin = urlsplit(value)
+        if any(c.isspace() or ord(c) < 32 for c in value) or "\\" in value:
+            reason = "remove whitespace and invalid characters"
+        elif origin.scheme != "https" or not origin.hostname:
+            reason = "use https:// followed by the hostname"
+        elif "?" in value or "#" in value or origin.username is not None:
+            reason = "remove credentials, query and fragment"
+        elif origin.port not in (None, 443):
+            reason = "only the default HTTPS port is supported"
+        elif field == "PUBLIC_ORIGIN" and origin.path not in ("", "/"):
+            reason = "remove the URL path"
+        else:
+            return
+    except ValueError:
+        pass
+    raise ValueError(f"Invalid HTTPS setting: {field} ({reason})")
 
 
 if __name__ == "__main__":

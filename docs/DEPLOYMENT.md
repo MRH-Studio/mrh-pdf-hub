@@ -2,7 +2,7 @@
 
 ## Preflight
 
-Use a separate source directory, for example `/home/mrh123/apps/mrh-pdf-hub`. Persistent data belongs under `/home/mrh123/data/Project-2`. The supplied Compose project is named `mrh-pdf-hub`. The production overlay publishes only the proxy on 127.0.0.1:18080. Leave existing Project-1 services and configuration in place.
+Use a separate source directory, for example `/home/mrh123/apps/mrh-pdf-hub`. Persistent data belongs under `/home/mrh123/data/Project-2`. The supplied Compose project is named `mrh-pdf-hub`. The production overlay publishes only the proxy on 127.0.0.1:18746. Leave existing Project-1 services and configuration in place.
 
 On the target VPS, inspect available resources and current services before assigning capacity:
 
@@ -68,7 +68,7 @@ Set `ATLAS_TEST_URI` through a secret manager. Run `sudo --preserve-env=ATLAS_TE
 
 ## Existing host tunnel and initial owner access
 
-The Ubuntu host's existing tunnel must route the PDF Hub hostname to `http://127.0.0.1:18080`. Deploy adds `compose.production.yaml` after the low-memory overlay. It rejects other published ports and checks for a collision before activation. For a connector with its own network namespace, host loopback is unreachable unless separately routed. Verify this before rollout. Leave unrelated hostname routes unchanged. Check `curl -fsS http://127.0.0.1:18080/health/ready` on the VPS and the same path over the public HTTPS hostname.
+The Ubuntu host's existing tunnel must route the PDF Hub hostname to `http://127.0.0.1:18746`. Deploy adds `compose.production.yaml` after the low-memory overlay. It rejects other published ports and checks for a collision before activation. For a connector with its own network namespace, host loopback is unreachable unless separately routed. Verify this before rollout. Leave unrelated hostname routes unchanged. Check `curl -fsS http://127.0.0.1:18746/health/ready` on the VPS and the same path over the public HTTPS hostname.
 
 Register the allowlisted address, verify the email, sign in at `/login?next=%2Fadmin` to open `/admin` (including during maintenance). Every admin request requires a current native session, an unblocked verified user, the configured email allowlist and an enabled super_admin role. The app ignores edge identity headers. Any existing upstream access policies can remain in place.
 
