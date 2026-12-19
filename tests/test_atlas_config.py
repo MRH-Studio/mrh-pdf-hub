@@ -145,3 +145,13 @@ def test_copied_driver_options_keep_authentication_and_tls():
     ):
         with pytest.raises(ValueError):
             deployment_uri(root + query)
+
+
+@pytest.mark.parametrize("suffix", ["", "/", "/?", "/mrh_pdf_hub", "/mrh_pdf_hub?"])
+def test_production_cluster_without_options(suffix):
+    from deploy.runtime import normalize, verify_target
+
+    target = normalize("MONGO_URI", fixture_uri().rstrip("/") + suffix)
+    verify_target({"MONGO_URI": target, "ADMIN_EMAILS": "owner@example.invalid"})
+    assert settings(target)[1] == "mrh_pdf_hub"
+    assert "?" not in target

@@ -2,7 +2,7 @@
 
 import os
 import re
-from urllib.parse import parse_qsl, quote, unquote_plus, urlsplit
+from urllib.parse import quote, unquote_plus, urlsplit
 
 
 def _target(uri):
@@ -38,10 +38,6 @@ def _target(uri):
         "config",
     }:
         raise ValueError("unsupported database path")
-    try:
-        options = parse_qsl(parts.query, keep_blank_values=True, strict_parsing=True)
-    except ValueError:
-        raise ValueError("malformed Atlas connection options") from None
     allowed = {
         "retrywrites",
         "retryreads",
@@ -59,8 +55,11 @@ def _target(uri):
         "sockettimeoutms",
     }
     seen = set()
-    for key, value in options:
-        key = key.lower()
+    # An absent query is valid. Avoid version-specific strict parse_qsl
+    # handling on the older Python installed on the production runner.
+    for key, value in _driver_options(parts.query):
+        key = unquote_plus(key).lower()
+        value = unquote_plus(value)
         if key not in allowed or key in seen:
             raise ValueError("unsupported or duplicate Atlas connection option")
         seen.add(key)
@@ -78,7 +77,6 @@ def _target(uri):
 
 def _driver_options(query):
     """Canonicalize copied driver strings before strict validation and PyMongo."""
-    items = []
     for token in re.split(r"[&;]", query.replace("&amp;", "&").lstrip("?")):
         token = token.strip()
         if not token:
@@ -94,8 +92,7 @@ def _driver_options(query):
                 raise ValueError("unrecognized Atlas option without a value")
         if name == "appname" and not value:
             continue
-        items.append(key + "=" + value)
-    return "&".join(items)
+        yield key, value
 
 
 def deployment_uri(value):
@@ -122,7 +119,7 @@ def deployment_uri(value):
     target, _, query = target.partition("?")
     if "/" not in target:
         target += "/"
-    options = _driver_options(query)
+    options = "&".join(key + "=" + val for key, val in _driver_options(query))
     if options:
         target += "?" + options
     uri = scheme.lower() + "://" + ":".join(encoded) + "@" + target
