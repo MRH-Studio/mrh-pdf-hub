@@ -10,7 +10,7 @@ def settings(uri=None):
     try:
         parts = urlsplit(uri)
         host = parts.hostname or ""
-        database = parts.path.removeprefix("/") or "mrh_pdf_hub"
+        database = parts.path[1:] or "mrh_pdf_hub"
         options = parse_qsl(parts.query, keep_blank_values=True, strict_parsing=True)
         allowed = {"retrywrites", "retryreads", "w", "appname", "authsource", "tls"}
         if not (

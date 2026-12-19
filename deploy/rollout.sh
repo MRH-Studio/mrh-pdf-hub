@@ -83,7 +83,7 @@ from pathlib import Path
 data, proxy = map(Path, sys.argv[1:])
 for mount in json.load(sys.stdin):
     src = Path(mount["Source"])
-    if mount["Type"] != "bind" or not (src.is_relative_to(data) or (src == proxy and not mount["RW"])):
+    if mount["Type"] != "bind" or not ((data in src.parents and ".." not in src.parts) or (src == proxy and not mount["RW"])):
         sys.exit("Unexpected existing project mount")' "$data" "$previous_source/deploy/nginx.conf"
         docker tag "$(docker inspect -f '{{.Image}}' "$id")" "mrh-pdf-hub-previous-$svc:${release##*/}"
     done
