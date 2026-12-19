@@ -4,7 +4,6 @@ python-multipart==0.0.34
 pymongo==4.20.3
 redis==7.4.1
 argon2-cffi==25.1.0
-PyJWT[crypto]==2.15.1
 cryptography==51.0.1
 pypdf[crypto]==7.3.1
 pypdfium2==5.15.2

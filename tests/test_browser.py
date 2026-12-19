@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 
-def test_desktop_mobile_and_guest_job(database, pdf, monkeypatch, owner_auth):
+def test_desktop_mobile_and_guest_job(database, pdf, monkeypatch):
     import uvicorn
     from playwright.sync_api import expect, sync_playwright
 
@@ -138,7 +138,11 @@ def test_desktop_mobile_and_guest_job(database, pdf, monkeypatch, owner_auth):
                 else:
                     expect(tab.locator("#operation button[type=submit]")).to_have_text(item["name"])
                     expect(tab.locator("#picked")).to_be_attached()
-            tab.set_extra_http_headers(owner_auth())
+            # Reuse the verified native login. Neither the role nor the allowlist alone suffices.
+            assert tab.request.get(origin + "/api/admin/overview").status == 403
+            database.admin_users.insert_one({"_id": email, "enabled": True, "role": "super_admin"})
+            assert tab.request.get(origin + "/api/admin/overview").status == 403
+            monkeypatch.setenv("ADMIN_EMAILS", email)
             tab.goto(origin + "/admin")
             sections = tab.locator("[data-section]")
             expect(sections.first).to_be_visible()

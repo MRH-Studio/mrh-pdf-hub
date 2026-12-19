@@ -2,7 +2,7 @@
 
 | Boundary | Implementation and local evidence | Owner acceptance |
 | --- | --- | --- |
-| Owner access | Admin shell and API check signed Cloudflare Access JWTs and an owner email allowlist. Tests exercise valid and denied identities, issuer, audience, expiry and signature failures. | Set the real issuer, audience and allowlist. Enforce MFA and an Access policy on the console and API paths. Check the public hostname and direct-origin reachability. |
+| Owner access | Admin shell and APIs require a verified native session, explicit owner allowlist and enabled super_admin role. | Protect owner mailboxes with MFA. Check the public hostname and loopback-only proxy. |
 | User sessions and recovery | Real database tests cover registration, verification, session ownership, password recovery and queued notifications. Browser tests use an isolated outbox. | Verify Gmail delivery and recovery notices with owner-controlled addresses. |
 | HTTP and rendering | Mutations require the application request header and same-origin policy. The browser receives a restrictive CSP and private pages use no-store. Template code escapes text inserted into HTML. API validation returns field names and error messages. | Check TLS, edge routing and final security headers on the real domain. |
 | Database access | Server-generated query shapes, typed request fields, ownership predicates and transactional quota and payment updates constrain client input. Cross-session private downloads fail. | Verify database authentication, private networking and filesystem ownership in the Linux rehearsal. |
@@ -13,7 +13,7 @@
 
 ## Dependency and secret checks
 
-Owner authorization runs before the admin shell and API request handlers, including body validation. A verified identity is cached only for the lifetime of that request. The route-enumeration test checks that each documented admin API method denies requests without an assertion. Signed fixture tokens exercise the acceptance and rejection cases. Live Cloudflare policy and origin reachability still require an owner-controlled deployment.
+Owner authorization precedes admin handlers and body validation. The authorization cache lasts for a single request. Regression tests cover anonymous calls, forged headers, allowlist changes, disabled roles, unverified and blocked owners, and revoked session versions.
 
 The historical Windows OSV scan recorded zero matches for 62 Python runtime packages. On the Atlas branch, GitHub audited Python and npm dependencies, scanned Git history with Gitleaks and scanned the resolved runtime images with Trivy. The [verification report](VERIFICATION.md) records separate results for these checks. An unresolved HIGH or CRITICAL image finding prevents the security gate from passing. Debian currently lists the document engine's libxml2 package in both stable releases as affected by CVE-2026-6653. [Debian security tracker](https://security-tracker.debian.org/tracker/CVE-2026-6653)
 

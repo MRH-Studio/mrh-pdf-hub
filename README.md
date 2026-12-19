@@ -8,6 +8,10 @@ The homepage, directory, mega menu, AI menu, conversion and editing categories, 
 
 Install the pinned Python dependencies and native PDF engines. Set `ATLAS_TEST_URI` in your shell to a dedicated Atlas test credential as described in [deployment](docs/DEPLOYMENT.md). Run `python deploy/preview.py --port 8127` and visit the loopback URL. The preview leases an empty test database, polls it for queued jobs and cleans up its own test data on exit. The Docker stack uses local Redis and Atlas via `MONGO_URI`. The PDF engine has no external network or database credential.
 
+## Production
+
+Route the PDF Hub hostname through the existing Ubuntu tunnel to `http://127.0.0.1:18080`. The stack contains no tunnel connector. The [deployment guide](docs/DEPLOYMENT.md) covers Atlas initialization with `python -m app.bootstrap`, verified owner login and the 720 MiB minimum RAM check. [CI/CD](docs/CI-CD.md) describes the separate Atlas test credential and the gated main rollout.
+
 ## Product behavior
 
 | Access | PDF operations/day | File size | Pages/job | Concurrent jobs | File retention | Document AI/day | Workflows |
@@ -28,13 +32,13 @@ The [catalog](web/catalog.json) defines all 14 standard and 30 additional Premiu
 | --- | --- |
 | `web/` | Responsive public interface, private account pages, workflow builder, owner console and local assets |
 | `app/main.py` | FastAPI entry point, same-origin checks, security headers, metadata, routing and health endpoints |
-| `app/identity.py` | Argon2id credentials, verified email sessions, recovery monitoring and Cloudflare JWT checks |
+| `app/identity.py` | Argon2id credentials, verified email sessions, recovery monitoring and native owner authorization |
 | `app/jobs.py`, `app/worker.py` | Streaming upload validation, atomic quotas, queue reconciliation, progress, cancellation, cleanup and mail delivery |
 | `app/engine.py`, `app/formats.py`, `app/archival.py` | Real document processing, Office and OCR engines, cryptographic signatures and validated PDF/A |
 | `app/inference.py`, `app/exports.py` | Consented NVIDIA requests, grounded excerpts, suggestion review and structured exports |
 | `app/billing.py`, `app/operations.py` | Snapshotted UPI orders, receipts, account dashboards, support tickets and owner operations |
 | `app/migrate.py` | Versioned, repeatable MongoDB migrations, validators, uniqueness constraints, indexes and owner role initialization |
-| `deploy/`, `compose.yaml` | Isolated services, reverse proxy, Cloudflare Tunnel, persistent storage preparation and logical backups |
+| `deploy/`, `compose.yaml` | Isolated services, loopback proxy for the existing host tunnel, persistent storage preparation and logical backups |
 | `tests/` | Generated document fixtures, real replica-set integration tests, provider error tests, browser flow and restore test |
 
 ## Architecture

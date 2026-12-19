@@ -98,7 +98,7 @@ Python syntax and undefined-name checks passed, as did JavaScript and Bash synta
 | --- | --- |
 | Linux Docker and VPS | Run the staging command in the deployment guide. It builds the images and exercises the production worker socket, Redis, reverse proxy, backup container, isolated restore and persistence after container recreation. Docker Engine and a target VPS were unavailable in this environment. Measure capacity with representative documents on the target host. |
 | Gmail | Supply the sender, App Password and owner inbox. Deliver and open verification and recovery messages, and confirm owner notifications. The local tests checked queued messages and tokens. |
-| Cloudflare | Supply the hostname, Tunnel token, Access issuer, audience and owner allowlist. Verify MFA and the admin routes through the edge, and confirm the origin is private. Local tests checked signed assertions with fixture keys. |
+| Existing host tunnel | Verify loopback origin readiness and the public HTTPS hostname, then verify owner login and denial of ordinary accounts. Earlier signed assertion results describe a superseded configuration. |
 | NVIDIA | Supply an approved endpoint, model, credential and quota. Exercise consent, a real provider response and usage reporting. The integration suite used controlled provider responses. |
 | UPI | Set recipient, UPI ID and actual QR, confirm prices, then verify an approved payment against the receiving bank before opening checkout. |
 | Signature trust and private storage | Configure approved trust roots if trusted-signature verdicts are required. Restore the matching private files and encryption key alongside MongoDB during a recovery rehearsal. Database archives contain no uploaded PDFs, receipts or payment proofs. |

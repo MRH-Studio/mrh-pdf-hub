@@ -49,14 +49,6 @@ FROM redis:7.4-alpine AS redis-service
 RUN apk --no-cache upgrade
 FROM nginx:stable-alpine AS proxy-service
 RUN apk --no-cache upgrade
-FROM cloudflare/cloudflared:latest AS cloudflare-binary
-FROM scratch AS tunnel-service
-COPY --from=cloudflare-binary /usr/local/bin/cloudflared /usr/local/bin/cloudflared
-COPY --from=cloudflare-binary /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-USER 65532:65532
-ENV NO_AUTOUPDATE=true
-ENTRYPOINT ["/usr/local/bin/cloudflared"]
-CMD ["version"]
 FROM engine AS engine-test
 USER root
 COPY requirements-dev.txt .

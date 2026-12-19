@@ -2,7 +2,7 @@
 
 ## Preflight
 
-Use a separate source directory, for example `/home/mrh123/apps/mrh-pdf-hub`. Persistent data belongs under `/home/mrh123/data/Project-2`. The supplied Compose project is named `mrh-pdf-hub`. The production file publishes no host ports. Leave existing Project-1 services and configuration in place.
+Use a separate source directory, for example `/home/mrh123/apps/mrh-pdf-hub`. Persistent data belongs under `/home/mrh123/data/Project-2`. The supplied Compose project is named `mrh-pdf-hub`. The production overlay publishes only the proxy on 127.0.0.1:18080. Leave existing Project-1 services and configuration in place.
 
 On the target VPS, inspect available resources and current services before assigning capacity:
 
@@ -19,7 +19,7 @@ docker compose ls
 
 Production and the disposable Linux stack use `compose.low-memory.yaml` over the base Compose file. The scheduler and engine each allow one document job. The API uses one process. A 96 MiB scratch filesystem, capped native threads and one collection at a time for database tools bound conversion and backup pressure. Large documents can reach the engine limit. Keep the isolated engine and OOM checks enabled.
 
-The preflight budgets the engine's full 320 MiB plus the other concurrent services' 352 MiB reservations and 96 MiB host headroom. It requires 768 MiB of available physical RAM if swap covers the bounded bursts, or the sum of runtime hard caps plus host headroom otherwise. It excludes the one-shot migration from steady state. High memory pressure (10-second Linux PSI at least 5% some or 1% full) blocks admission. For a read-only check run `python3 -m deploy.preflight` from the checked-out release as the deployment account. It reports missing setting names and the measured physical shortfall. After addressing a blocker rerun Deploy on main.
+The preflight budgets the engine's full 320 MiB plus the other concurrent services' 304 MiB reservations and 96 MiB host headroom. It requires 720 MiB of available physical RAM if swap covers the bounded bursts, or the sum of runtime hard caps plus host headroom otherwise. It excludes the one-shot migration from steady state. High memory pressure (10-second Linux PSI at least 5% some or 1% full) blocks admission. For a read-only check run `python3 -m deploy.preflight` from the checked-out release as the deployment account. It reports missing setting names and the measured physical shortfall. After addressing a blocker rerun Deploy on main.
 
  Allow Atlas DNS SRV/TXT resolution and outbound TLS traffic from the service host to the Atlas deployment. Use fixed, allowlisted egress or a supported private endpoint. Keep the PDF engine network disabled.
 
@@ -36,15 +36,29 @@ The preflight budgets the engine's full 320 MiB plus the other concurrent servic
 | --- | --- |
 | `PUBLIC_ORIGIN` | Set the final owner-controlled HTTPS origin. Verification links and same-origin checks use it. |
 | `DATA_KEY` | Keep the generated key private. It protects queued message bodies and sensitive processing options. Rotating without a migration makes in-flight ciphertext unreadable. |
-| `MONGO_URI` | In Atlas choose Database Access, create a database user, then Connect / Drivers / Python. Use the SRV address, percent-encode credentials, and specify the application database (default `mrh_pdf_hub`). Grant readWrite and dbAdmin only on that database for migrations, validators and indexes. Atlas must support transactions and collMod. Test the selected plan before cutover. |
+| `MONGO_URI` | In Atlas choose Database Access, create a database user, then Connect / Drivers / Python. Use the SRV address, percent-encode credentials, and select `mrh_pdf_hub` or omit the database path. Grant readWrite and dbAdmin only on that database for migrations, validators and indexes. Atlas must support transactions and collMod. Test the selected plan before cutover. |
 | `REDIS_PASSWORD` | Generated locally. Coordinate rotation with the Docker Redis service. |
-| `ADMIN_EMAILS`, `CF_ACCESS_ISSUER`, `CF_ACCESS_AUDIENCE` | Supply the exact owner email allowlist, team issuer URL and Access application audience. Rerun the migration after adding an owner. |
-| `TUNNEL_TOKEN`, `TRUST_TUNNEL_CLIENT_IP` | Use the owner’s Cloudflare Tunnel token with ingress to `http://proxy:8080`. Set the trust flag to `1` only on the private Tunnel deployment. |
+| `ADMIN_EMAILS` | Use a comma-separated allowlist of owner addresses. Run the gated migration after adding an owner. |
+| `TRUST_TUNNEL_CLIENT_IP` | Leave at 0 unless the proxy exclusively receives trusted client IP headers. |
 | `SMTP_USER`, `SMTP_PASSWORD`, `OWNER_EMAIL` | Configure the Gmail sender, Google App Password and monitored owner inbox. Delivery uses STARTTLS on port 587. The app queues messages, retries up to four attempts and logs delivery state. [Google App Passwords](https://support.google.com/accounts/answer/185833) |
 | `NVIDIA_API_KEY`, `NVIDIA_BASE_URL` | Supply an approved hosted NVIDIA endpoint and key. Configure the exact model, budgets and availability in AI Management after confirming terms and quota. [NVIDIA model catalog](https://build.nvidia.com/models) |
 | Signature trust | Mount an owner-approved PEM trust bundle read-only in the engine container and set `SIGNATURE_TRUST_BUNDLE` to its in-container path. A certificate can be intact and cryptographically valid while remaining untrusted. |
 
-For Linux local development, leave the Tunnel profile disabled, use `PUBLIC_ORIGIN=http://127.0.0.1:8000` and run `docker compose -f compose.yaml -f compose.local.yaml up -d --build`. This overlay exposes only the reverse proxy on loopback. It uses the same absolute Project-2 bind mounts. Choose a development host or the disposable preview for separate data.
+For Linux local development, use `PUBLIC_ORIGIN=http://127.0.0.1:8000` and run `docker compose -f compose.yaml -f compose.local.yaml up -d --build`. This overlay exposes only the reverse proxy on loopback. It uses the same absolute Project-2 bind mounts. Choose a development host or the disposable preview for separate data.
+
+## First Atlas initialization
+
+Deploy checks the target before migration and verifies settings, indexes, the owner role and the catalog. To initialize an empty database separately, run the following from the project root on an Atlas-allowlisted workstation with Python 3.12. Use the production database user with readWrite and dbAdmin on `mrh_pdf_hub` only. Keep the URI out of shell history. The program reads `MONGO_URI` or prompts privately. It refuses other databases and unknown existing collections. A repeat manual run verifies a recognized installation without migrating it. Only a gated update runs migrations on an existing installation after backup.
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+read -r -p 'Owner email allowlist: ' ADMIN_EMAILS
+export ADMIN_EMAILS
+.venv/bin/python -m app.bootstrap
+```
+
+On Windows with the project environment installed, use `$env:ADMIN_EMAILS = Read-Host 'Owner email allowlist'` followed by `.\.venv\Scripts\python.exe -m app.bootstrap`. An interrupted first migration requires inspection before retry. The initialization command never drops a database. No user password is created.
 
 ## Validate the Linux stack in isolation
 
@@ -52,11 +66,11 @@ Use a separate Atlas project or cluster for testing. Create a dedicated account 
 
 Set `ATLAS_TEST_URI` through a secret manager. Run `sudo --preserve-env=ATLAS_TEST_URI .venv/bin/python deploy/validate_stack.py` on a disposable Linux Docker host. Its proxy port, Redis, files, backups and Compose project are isolated. CI uses the same command. Restrict Atlas network access to the approved runner egress. Use a runner with controlled egress if the hosted runner network cannot be safely allowlisted.
 
-## Cloudflare and initial owner access
+## Existing host tunnel and initial owner access
 
-Configure a self-hosted Access application covering `/admin`, `/admin/*`, and `/api/admin/*` for the chosen hostname. Require the owner identity and MFA at the identity provider. Normal user login, signup and tools are public routes. Route the hostname through the private Tunnel. Restrict all other origin ingress. Keep API, MongoDB, Redis and the worker socket private.
+The Ubuntu host's existing tunnel must route the PDF Hub hostname to `http://127.0.0.1:18080`. Deploy adds `compose.production.yaml` after the low-memory overlay. It rejects other published ports and checks for a collision before activation. For a connector with its own network namespace, host loopback is unreachable unless separately routed. Verify this before rollout. Leave unrelated hostname routes unchanged. Check `curl -fsS http://127.0.0.1:18080/health/ready` on the VPS and the same path over the public HTTPS hostname.
 
-The browser receives the Cloudflare challenge at the edge. The backend validates the signed assertion against rotating Cloudflare keys, the allowed issuer, the application audience, timestamps, the allowlist and the MongoDB Super Admin role. Open `/admin/login` directly after completing Access setup. The migration creates owner roles from the environment. [Cloudflare JWT validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)
+Register the allowlisted address, verify the email, sign in at `/login` and visit `/admin`. Every admin request requires a current native session, an unblocked verified user, the configured email allowlist and an enabled super_admin role. The app ignores edge identity headers. Any existing upstream access policies can remain in place.
 
 Use the console to set the UPI recipient and ID, upload the actual QR, confirm Monthly and Yearly prices, set retention and resource limits, review contact/legal copy and enable only authorized AI models. Every new QR replacement requires checkout confirmation again. A pending UPI order retains the QR version that was active when it was created. Check the receiving bank account before approval. Record a refund only after its bank transaction has completed.
 
@@ -99,8 +113,8 @@ Run `python deploy/preview.py --smoke` to verify a guest upload and rotation wit
 
 ## Obtaining external credentials
 
-- In Atlas, create a database user scoped to the intended database and cluster. Use Connect, Drivers, Python to copy the SRV template. Store the production URI only on the VPS and a different test URI only in the approved test environment. Allowlist their respective egress IPs. [Atlas database users](https://www.mongodb.com/docs/atlas/security-add-mongodb-users/)
+- In Atlas, create a database user scoped to the intended database and cluster. Use Connect, Drivers, Python to copy the SRV template. Store the production URI in the private VPS file or protected production environment and a different test URI only in the approved test environment. Allowlist their respective egress IPs. [Atlas database users](https://www.mongodb.com/docs/atlas/security-add-mongodb-users/)
 - Enable two-step verification for the Gmail sender and generate an App Password if the account permits it. Use the sender as SMTP_USER and a monitored mailbox as OWNER_EMAIL. [Google App Passwords](https://support.google.com/accounts/answer/185833)
-- In Cloudflare Zero Trust, create the remotely managed Tunnel and copy its connector token. From the Access application copy its audience and team issuer. Put only approved owner addresses in ADMIN_EMAILS. [Tunnel tokens](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/remote-tunnel-permissions/) and [Access assertions](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)
+- Reuse the existing tunnel. The application needs no connector or Access secrets.
 - Sign in to the NVIDIA API catalog, select the approved model and generate its API key. Check quota before enabling inference. [NVIDIA API catalog](https://build.nvidia.com/)
 - The owner supplies the UPI recipient details and QR in the admin dashboard.

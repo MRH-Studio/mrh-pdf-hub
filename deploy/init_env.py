@@ -40,7 +40,7 @@ def production_env(root, data, installed):
         create(path, production=True)
         raise SystemExit(
             f"Created {path} with private internal keys. Set production MONGO_URI, "
-            "PUBLIC_ORIGIN, owner, SMTP, NVIDIA and Cloudflare settings on the VPS, "
+            "PUBLIC_ORIGIN, owner, SMTP and NVIDIA settings on the VPS, "
             "then rerun Deploy on main."
         )
     if not path.is_file() or stat.S_IMODE(path.stat().st_mode) not in (0o400, 0o600):

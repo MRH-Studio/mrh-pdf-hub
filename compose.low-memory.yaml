@@ -58,11 +58,3 @@ services:
     mem_limit: 24m
     memswap_limit: 24m
     cpus: 0.2
-  tunnel:
-    mem_reservation: 48m
-    mem_limit: 64m
-    memswap_limit: 96m
-    cpus: 0.3
-    environment:
-      GOMAXPROCS: "1"
-      GOMEMLIMIT: 36MiB

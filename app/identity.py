@@ -7,13 +7,11 @@ import re
 import secrets
 import socket
 from datetime import timedelta
-from functools import lru_cache
 
-import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from cryptography.fernet import Fernet
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import Field
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
@@ -450,43 +448,17 @@ def delete_account(data: DeleteAccount, request: Request, response: Response):
     return {"message": "Account deleted."}
 
 
-@lru_cache(maxsize=1)
-def jwks(issuer):
-    return jwt.PyJWKClient(issuer + "/cdn-cgi/access/certs", timeout=4)
-
-
 def admin(request):
     if hasattr(request.state, "verified_owner"):
         return request.state.verified_owner
-    issuer = os.getenv("CF_ACCESS_ISSUER", "").rstrip("/")
-    audience = os.getenv("CF_ACCESS_AUDIENCE", "")
+    _, user = identity(request)
+    check(user and user.get("verified") is True, "Owner access required.", 403)
+    email = user["email"].casefold()
     owners = {
         v.strip().casefold()
         for v in os.getenv("ADMIN_EMAILS", "").split(",")
         if v.strip()
     }
-    token = request.headers.get("Cf-Access-Jwt-Assertion", "")
-    check(
-        token
-        and audience
-        and owners
-        and re.fullmatch(r"https://[a-z0-9-]+\.cloudflareaccess\.com", issuer),
-        "Cloudflare Access owner authentication required.",
-        403,
-    )
-    try:
-        claims = jwt.decode(
-            token,
-            jwks(issuer).get_signing_key_from_jwt(token).key,
-            algorithms=["RS256"],
-            audience=audience,
-            issuer=issuer,
-            options={"require": ["exp", "iat", "aud", "iss", "email", "sub"]},
-        )
-    except jwt.PyJWTError:
-        raise HTTPException(403, "Cloudflare Access token rejected.")
-    check(isinstance(claims["email"], str), "Invalid owner identity.", 403)
-    email = claims["email"].casefold()
     check(email in owners, "Owner access required.", 403)
     check(
         db.admin_users.find_one({"_id": email, "enabled": True, "role": "super_admin"}),

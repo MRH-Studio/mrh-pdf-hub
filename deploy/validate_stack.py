@@ -34,13 +34,13 @@ def main():
         parser.error(
             "The runtime check requires a disposable Linux Docker host and root to prepare temporary bind mounts."
         )
+    sys.path.insert(0, str(ROOT))
     project = "mrh-check-" + secrets.token_hex(6)
     with ExitStack() as resources:
         temporary = resources.enter_context(tempfile.TemporaryDirectory(prefix=project))
         if args.config_only:
             uri = "mongodb+srv://fixture:fixture@config.mongodb.net/mrh_ci"
         else:
-            sys.path.insert(0, str(ROOT))
             from deploy.atlas_sandbox import sandbox
 
             uri, database = resources.enter_context(sandbox("stack"))
@@ -69,13 +69,13 @@ def main():
             "SMTP_USER",
             "SMTP_PASSWORD",
             "NVIDIA_API_KEY",
-            "CF_ACCESS_ISSUER",
-            "CF_ACCESS_AUDIENCE",
             "ADMIN_EMAILS",
-            "TUNNEL_TOKEN",
             "COMPOSE_PROFILES",
         ):
             env.pop(name, None)
+        for name in list(env):
+            if name.startswith('MRH_DEPLOY_'):
+                env.pop(name)
         command = ([args.compose] if args.compose else ["docker", "compose"]) + [
             "--project-directory",
             str(ROOT),
@@ -101,10 +101,12 @@ def main():
             )
 
         production = subprocess.run(
-            [*command[:-2], "--profile", "production", "config", "--format", "json"],
+            [*command[:-2], "-f", str(ROOT / "compose.production.yaml"), "--profile", "production", "config", "--format", "json"],
             env=env, check=True, text=True, capture_output=True,
         )
-        assert not any(service.get("ports") for service in json.loads(production.stdout)["services"].values())
+        from deploy.production_config import validate_ports
+
+        validate_ports(json.loads(production.stdout)["services"])
         cfg = json.loads(
             invoke(
                 "--profile", "production", "config", "--format", "json", capture=True
@@ -236,7 +238,7 @@ def main():
                 )
             from deploy.memory_check import sample
 
-            sample(invoke, include_tunnel=False)
+            sample(invoke, require_ready=False)
             invoke("stop", "backup")
             invoke("run", "--rm", "--no-deps", "backup", "once")
             archive = max((data / "Backups/MongoDB").glob("atlas-*.archive.gz"))
