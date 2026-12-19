@@ -76,6 +76,28 @@ def _target(uri):
     return database
 
 
+def _driver_options(query):
+    """Canonicalize copied driver strings before strict validation and PyMongo."""
+    items = []
+    for token in re.split(r"[&;]", query.replace("&amp;", "&").lstrip("?")):
+        token = token.strip()
+        if not token:
+            continue
+        key, equals, value = token.partition("=")
+        name = unquote_plus(key).lower()
+        if not equals:
+            if name in ("retrywrites", "retryreads", "tls", "ssl"):
+                value = "true"
+            elif name == "appname":
+                continue
+            else:
+                raise ValueError("unrecognized Atlas option without a value")
+        if name == "appname" and not value:
+            continue
+        items.append(key + "=" + value)
+    return "&".join(items)
+
+
 def deployment_uri(value):
     """Normalize the credential component once, before Compose sees it."""
     scheme, _, raw = value.partition("://")
@@ -97,9 +119,12 @@ def deployment_uri(value):
         ]
     except UnicodeError:
         raise ValueError("invalid credential encoding") from None
-    if "/" not in target.partition("?")[0]:
-        host, query, options = target.partition("?")
-        target = host + "/" + query + options
+    target, _, query = target.partition("?")
+    if "/" not in target:
+        target += "/"
+    options = _driver_options(query)
+    if options:
+        target += "?" + options
     uri = scheme.lower() + "://" + ":".join(encoded) + "@" + target
     _target(uri)
     return uri
