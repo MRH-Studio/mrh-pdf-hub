@@ -2,11 +2,13 @@
 
 import base64
 import json
+import os
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from app.atlas import settings
+from deploy.runtime import backend_port
 
 DATA = Path("/home/mrh123/data/Project-2")
 SERVICES = {
@@ -27,7 +29,7 @@ def validate_ports(services):
         if name == "proxy" and (
             len(ports) != 1
             or ports[0].get("host_ip") != "127.0.0.1"
-            or str(ports[0].get("published")) != "18746"
+            or str(ports[0].get("published")) != str(backend_port(os.environ))
             or ports[0].get("target") != 8080
             or ports[0].get("protocol") != "tcp"
         ):
