@@ -6,6 +6,7 @@ import subprocess
 import pytest
 
 from deploy import preflight
+from deploy.memory_check import memory_usage
 from deploy.production_config import SERVICES, validate
 
 
@@ -53,6 +54,9 @@ def test_configuration_reports_names_only(monkeypatch, tmp_path):
         },
     }
     config["services"]["api"]["environment"]["SMTP_PASSWORD"] = "private-fixture"
+    config["services"]["api"]["volumes"] = [
+        {"type": "bind", "source": "/home/mrh123/data/Project-2/PDF"}
+    ]
     monkeypatch.setenv("MONGO_URI", "unrelated-host-setting")
 
     def compose(command, **options):
@@ -66,3 +70,25 @@ def test_configuration_reports_names_only(monkeypatch, tmp_path):
     detail = str(caught.value)
     assert "MONGO_URI" in detail and "TUNNEL_TOKEN" in detail
     assert "private-fixture" not in detail and "SMTP_PASSWORD" not in detail
+
+
+def test_legacy_and_unified_cgroup_measurements(tmp_path):
+    legacy = tmp_path / "memory" / "pdf"
+    legacy.mkdir(parents=True)
+    (legacy / "memory.usage_in_bytes").write_text("128")
+    (legacy / "memory.oom_control").write_text("under_oom 0\noom_kill 0\n")
+    assert memory_usage("0::/unified\n5:memory:/pdf", tmp_path) == (
+        128,
+        legacy / "memory.max_usage_in_bytes",
+    )
+    unified = tmp_path / "unified"
+    unified.mkdir()
+    (unified / "memory.current").write_text("256")
+    (unified / "memory.events").write_text("oom 0\noom_kill 0\n")
+    assert memory_usage("0::/unified", tmp_path) == (256, unified / "memory.peak")
+    (legacy / "memory.oom_control").write_text("under_oom 0\noom_kill 1\n")
+    with pytest.raises(RuntimeError):
+        memory_usage("5:memory:/pdf", tmp_path)
+    (unified / "memory.events").write_text("oom 1\noom_kill 0\n")
+    with pytest.raises(RuntimeError):
+        memory_usage("0::/unified", tmp_path)

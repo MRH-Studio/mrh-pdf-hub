@@ -9,6 +9,34 @@ from pathlib import Path
 MIB = 1024**2
 
 
+def memory_usage(membership, root=Path("/sys/fs/cgroup")):
+    # Ubuntu 20.04 may use the legacy memory controller, including in hybrid mode.
+    groups = [line.split(":", 2) for line in membership.splitlines()]
+    for _, controllers, relative in groups:
+        if "memory" in controllers.split(","):
+            folder = root / "memory" / relative.lstrip("/")
+            events = dict(
+                line.split()
+                for line in (folder / "memory.oom_control").read_text().splitlines()
+            )
+            if int(events["under_oom"]) or int(events["oom_kill"]):
+                raise RuntimeError("Kernel memory limit exceeded")
+            return int(
+                (folder / "memory.usage_in_bytes").read_text()
+            ), folder / "memory.max_usage_in_bytes"
+    for group, _, relative in groups:
+        if group == "0":
+            folder = root / relative.lstrip("/")
+            events = dict(
+                line.split()
+                for line in (folder / "memory.events").read_text().splitlines()
+            )
+            if int(events["oom"]) or int(events["oom_kill"]):
+                raise RuntimeError("Kernel memory limit exceeded")
+            return int((folder / "memory.current").read_text()), folder / "memory.peak"
+    raise RuntimeError("Missing container memory controller")
+
+
 def sample(invoke, include_tunnel=True):
     expected = {"api", "worker", "housekeeping", "backup", "redis", "proxy", "engine"}
     if include_tunnel:
@@ -31,19 +59,7 @@ def sample(invoke, include_tunnel=True):
             raise RuntimeError("Container missing, restarted or killed: " + name)
         if status == "unhealthy" or (include_tunnel and status == "starting"):
             raise RuntimeError("Health probe failed: " + name)
-        relative = next(
-            line[3:]
-            for line in Path(f"/proc/{pid}/cgroup").read_text().splitlines()
-            if line.startswith("0::")
-        )
-        folder = Path("/sys/fs/cgroup") / relative.lstrip("/")
-        events = dict(
-            line.split() for line in (folder / "memory.events").read_text().splitlines()
-        )
-        if int(events["oom"]) or int(events["oom_kill"]):
-            raise RuntimeError("Kernel memory limit exceeded: " + name)
-        current = int((folder / "memory.current").read_text())
-        peak = folder / "memory.peak"
+        current, peak = memory_usage(Path(f"/proc/{pid}/cgroup").read_text())
         usage[name] = {
             "current": round(current / MIB, 1),
             "peak": round(int(peak.read_text()) / MIB, 1) if peak.exists() else None,

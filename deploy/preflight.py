@@ -110,6 +110,32 @@ def render(env_file):
     return json.loads(result.stdout)
 
 
+def docker_errors():
+    errors = []
+    try:
+        info = json.loads(
+            subprocess.check_output(["docker", "info", "--format", "{{json .}}"])
+        )
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        return ["Unable to verify Docker memory and storage capabilities"]
+    if str(info.get("CgroupVersion")) not in ("1", "2"):
+        errors.append("Docker memory controller version unknown")
+    if not info.get("MemoryLimit") or not info.get("SwapLimit"):
+        errors.append("Docker memory and swap enforcement unavailable")
+    if info["NCPU"] < 2 or info["Architecture"] not in ("amd64", "x86_64"):
+        errors.append("Require two Linux x86-64 CPUs")
+    for path in (ROOT, Path(info["DockerRootDir"])):
+        try:
+            disk = os.statvfs(path)
+        except OSError:
+            errors.append("Cannot verify free space on the release or Docker filesystem")
+            break
+        if disk.f_bavail * disk.f_frsize < 8 * 1024**3:
+            errors.append("Require 8 GiB free on release and Docker filesystems")
+            break
+    return errors
+
+
 def main():
     env_file = ROOT / ".env"
     if (
@@ -126,20 +152,7 @@ def main():
         validate(config, SOURCE)
     except ValueError as exc:
         errors.append(str(exc))
-    info = json.loads(
-        subprocess.check_output(["docker", "info", "--format", "{{json .}}"])
-    )
-    if str(info.get("CgroupVersion")) != "2":
-        errors.append("Require cgroup v2 for PDF Hub OOM and stability checks")
-    if not info.get("MemoryLimit") or not info.get("SwapLimit"):
-        errors.append("Docker memory and swap enforcement unavailable")
-    if info["NCPU"] < 2 or info["Architecture"] not in ("amd64", "x86_64"):
-        errors.append("Require two Linux x86-64 CPUs")
-    for path in (ROOT, Path(info["DockerRootDir"])):
-        disk = os.statvfs(path)
-        if disk.f_bavail * disk.f_frsize < 8 * 1024**3:
-            errors.append("Require 8 GiB free on release and Docker filesystems")
-            break
+    errors.extend(docker_errors())
     for problem in errors:
         print("::error::" + problem, flush=True)
     return int(bool(errors))

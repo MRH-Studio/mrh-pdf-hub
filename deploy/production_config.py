@@ -53,7 +53,7 @@ def validate(config, release):
                 and mount["target"] == "/etc/nginx/conf.d/default.conf"
             )
             if mount["type"] != "bind" or not (
-                proxy_config or path.is_relative_to(DATA) and path != DATA
+                proxy_config or (DATA in path.parents and ".." not in path.parts)
             ):
                 raise ValueError("Unexpected persistent or configuration mount")
     env = services["api"]["environment"]
@@ -70,9 +70,9 @@ def validate(config, release):
         "PUBLIC_ORIGIN",
     )
     missing = [key for key in required if not (env.get(key) or "").strip()]
-    if not services["tunnel"]["environment"].get("TUNNEL_TOKEN", "").strip():
+    if not (services["tunnel"]["environment"].get("TUNNEL_TOKEN") or "").strip():
         missing.append("TUNNEL_TOKEN")
-    if not services["redis"]["environment"].get("REDIS_PASSWORD", "").strip():
+    if not (services["redis"]["environment"].get("REDIS_PASSWORD") or "").strip():
         missing.append("REDIS_PASSWORD")
     if missing:
         raise ValueError("Missing VPS settings: " + ", ".join(missing))
