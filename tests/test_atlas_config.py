@@ -122,3 +122,26 @@ def test_production_uri_formats_and_tls():
                 "MONGO_URI": fixture_uri(),
             }
         )
+
+
+def test_copied_driver_options_keep_authentication_and_tls():
+    from app.atlas import deployment_uri
+
+    root = fixture_uri()
+    expected = root + "?retryWrites=true&w=majority&authSource=admin&tls=true"
+    for query in (
+        "?retryWrites=true&w=majority&authSource=admin&tls=true&",
+        "?&retryWrites&&w=majority&authSource=admin&tls&",
+        "?retryWrites=true&amp;w=majority;authSource=admin&tls=true;",
+    ):
+        assert deployment_uri(root + query) == expected
+    for query in (
+        "?&tls=false&",
+        "?tlsAllowInvalidCertificates",
+        "?tls&tls=false",
+        "?ssl=false;retryWrites",
+        "?authSource",
+        "?authSource=admin&tlsInsecure",
+    ):
+        with pytest.raises(ValueError):
+            deployment_uri(root + query)
