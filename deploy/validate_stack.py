@@ -228,6 +228,12 @@ def main():
             assert status["state"] == "done", status.get("message")
             original = get(path + "/download")
             assert PdfReader(io.BytesIO(original)).pages[0].rotation == 90
+            # Run the same smoke probe inside the constrained API container.
+            with (ROOT / "deploy/public_smoke.py").open("rb") as smoke:
+                subprocess.run(
+                    [*command, "exec", "-T", "-e", "PUBLIC_ORIGIN=http://127.0.0.1:8000",
+                     "api", "python", "-"], stdin=smoke, env=env, check=True, timeout=210,
+                )
             from deploy.memory_check import sample
 
             sample(invoke, include_tunnel=False)
