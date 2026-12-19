@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -49,12 +50,13 @@ def validate(config, release):
             raise ValueError("External or shared production network")
     validate_ports(services)
     if (release / "images.yml").is_file():
+        images = {service.get("image", "") for service in services.values()}
+        if len(images) != 1 or not re.fullmatch(
+            r"mrh-pdf-hub:[0-9a-f]{40}", images.pop()
+        ):
+            raise ValueError("Require a single immutable PDF Hub image")
         for service in services.values():
-            if (
-                service.get("pull_policy") != "never"
-                or service.get("build")
-                or not service.get("image", "").startswith("mrh-pdf-hub-")
-            ):
+            if service.get("pull_policy") != "never" or service.get("build"):
                 raise ValueError("Production requires locally staged PDF Hub images")
     for name, service in services.items():
         if service.get("container_name") or service.get("privileged"):

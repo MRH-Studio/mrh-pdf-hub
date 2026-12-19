@@ -1,6 +1,9 @@
 name: mrh-pdf-hub
+x-runtime: &runtime
+  image: mrh-pdf-hub:local
+  pull_policy: never
 x-app: &app
-  build: {context: ., target: server}
+  <<: *runtime
   environment: &environment
     MRH_FILE_LOGS: "1"
     DATA_ROOT: /data/mrh
@@ -37,7 +40,8 @@ x-app: &app
     redis: {condition: service_healthy}
 services:
   redis:
-    build: {context: ., target: redis-service}
+    <<: *runtime
+    working_dir: /data
     user: "999:999"
     environment: {REDIS_PASSWORD: "${REDIS_PASSWORD}"}
     command: ["sh","-c","exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
@@ -56,6 +60,7 @@ services:
     restart: "no"
   api:
     <<: *app
+    build: {context: ., target: runtime}
     depends_on: {migrate: {condition: service_completed_successfully}}
     healthcheck:
       test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=4)"]
@@ -79,7 +84,8 @@ services:
     environment: {<<: *environment, WORKER_TYPE: housekeeping}
     command: [python,-m,app.worker]
   engine:
-    build: {context: ., target: engine}
+    <<: *runtime
+    command: [python, -m, app.engine_server]
     healthcheck:
       start_period: 180s
       test: ["CMD", "python", "-c", "import pathlib,sys; sys.exit(not pathlib.Path('/ipc/engine.sock').is_socket())"]
@@ -102,13 +108,15 @@ services:
     pids_limit: 128
     restart: unless-stopped
   proxy:
-    build: {context: ., target: proxy-service}
-    volumes: [./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro]
+    <<: *runtime
+    command: [nginx]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     networks: [private, ingress]
     depends_on: {api: {condition: service_healthy}}
     restart: unless-stopped
   backup:
-    build: {context: ., target: backup}
+    <<: *runtime
     depends_on: {migrate: {condition: service_completed_successfully}}
     networks: [outbound]
     environment: {MONGO_URI: "${MONGO_URI:-}"}

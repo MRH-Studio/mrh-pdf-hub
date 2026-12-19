@@ -241,3 +241,47 @@ def test_connector_endpoint_keeps_private_port_separate(monkeypatch):
     source["MRH_DEPLOY_PUBLIC_ORIGIN"] = "http://localhost:4000"
     with pytest.raises(SystemExit):
         backend_port(source)
+
+
+def test_image_retention_only_exact_unreferenced_tags(monkeypatch, tmp_path):
+    from deploy import image_cleanup as cleanup
+
+    current, previous, failed = ("a" * 40, "b" * 40, "c" * 40)
+    for name in (current, previous):
+        release = tmp_path / name
+        release.mkdir()
+        (release / "revision").write_text(name)
+        (release / "images.yml").touch()
+    (tmp_path / current / "previous-source").write_text(str(tmp_path / previous))
+    if not hasattr(tmp_path, "symlink_to"):
+        pytest.skip("Needs symbolic links")
+    try:
+        (tmp_path / "active.yml").symlink_to(tmp_path / current / "images.yml")
+    except OSError:
+        pytest.skip("Windows symlinks require developer mode")
+    tags = dict(cleanup.legacy_tags())
+    assert len(tags) == 15
+    legacy, busy = list(tags)[:2]
+    removed = []
+
+    def fake(*args):
+        if args[:2] == ("image", "ls"):
+            return "\n".join(
+                ["mrh-pdf-hub:" + t for t in (current, previous, failed, "local")]
+                + ["portfolio-app:latest"]
+            )
+        if args[0] == "ps":
+            return "container" if tags[busy] in args[-1] else ""
+        if args[0:2] == ("image", "rm"):
+            assert args[2] == "--no-prune"
+            removed.append(args[-1])
+            return ""
+        if "revision" in args[3]:
+            return args[-1].split(":")[1]
+        return "sha256:" + (
+            tags.get(args[-1], "") if args[-1] in (legacy, busy) else ""
+        ).ljust(64, "0")
+
+    monkeypatch.setattr(cleanup, "docker", fake)
+    cleanup.cleanup(tmp_path)
+    assert removed == [legacy, "mrh-pdf-hub:" + failed]
