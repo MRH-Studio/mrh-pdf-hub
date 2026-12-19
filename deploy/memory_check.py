@@ -77,14 +77,23 @@ def main():
             [*sys.argv[1:], *parts], check=True, capture_output=capture, text=True
         )
 
+    verify_stability(invoke)
+
+
+def verify_stability(invoke):
+    # Cold image reads and the smoke process can briefly affect the rolling PSI.
+    # Restart the observation window on a spike. Never accept sustained pressure.
     baseline = sample(invoke, compact=True)
-    for _ in range(3):
+    stable = 0
+    for _ in range(9):
         time.sleep(20)
         from deploy.preflight import pressure_high, read_memory
 
         memory, pressure = read_memory()
-        if memory["MemAvailable"] < 64 or pressure_high(pressure):
-            raise RuntimeError("Insufficient host headroom or high memory pressure during activation")
+        print("Available MiB:", memory["MemAvailable"], "PSI avg10:", pressure, flush=True)
+        if memory["MemAvailable"] < 64:
+            raise RuntimeError("Insufficient host headroom during activation")
+        stable = 0 if pressure_high(pressure) else stable + 1
         if sample(invoke, compact=True) != baseline:
             raise RuntimeError("PDF Hub containers changed during stability check")
         invoke(
@@ -96,6 +105,9 @@ def main():
             "/dev/null",
             "http://127.0.0.1:8080/health/ready",
         )
+        if stable == 3:
+            return
+    raise RuntimeError("Sustained host memory pressure during activation")
 
 
 if __name__ == "__main__":

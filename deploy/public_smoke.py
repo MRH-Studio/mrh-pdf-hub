@@ -7,6 +7,25 @@ import time
 import httpx
 
 
+def wait_for_result(web, job):
+    # Default processing limit (180s), engine IPC margin and cold queue startup.
+    start = time.monotonic()
+    previous = None
+    while True:
+        state = web.get(job).raise_for_status().json()["state"]
+        elapsed = time.monotonic() - start
+        if state not in ("queued", "running", "done", "failed", "cancelled"):
+            raise RuntimeError("Unknown preview job state")
+        if previous != state:
+            print(f"Preview job {state} after {elapsed:.1f}s", flush=True)
+            previous = state
+        if state == "done":
+            return
+        if state in ("cancelled", "failed") or elapsed >= 240:
+            raise RuntimeError("Preview job ended in state " + state)
+        time.sleep(1 if elapsed < 10 else 3)
+
+
 def verify_pdf(origin):
     from pypdf import PdfReader, PdfWriter
 
@@ -47,13 +66,7 @@ def verify_pdf(origin):
         )
         accepted.raise_for_status()
         job = "/api/jobs/" + accepted.json()["id"]
-        for _ in range(120):
-            state = web.get(job).raise_for_status().json()["state"]
-            if state in ("done", "cancelled", "failed"):
-                break
-            time.sleep(1)
-        if state != "done":
-            raise RuntimeError("Preview job ended in state " + state)
+        wait_for_result(web, job)
         pdf = PdfReader(
             io.BytesIO(web.get(job + "/download").raise_for_status().content)
         )
@@ -64,8 +77,6 @@ def verify_pdf(origin):
 
 
 if __name__ == "__main__":
-    from app.store import db
-
     try:
         identifier = verify_pdf(os.environ["PUBLIC_ORIGIN"])
     except httpx.HTTPStatusError as exc:
@@ -74,5 +85,10 @@ if __name__ == "__main__":
         ) from None
     except httpx.HTTPError as exc:
         raise SystemExit("PDF Hub connectivity error " + type(exc).__name__) from None
+    # Avoid loading a second FastAPI instance in the API cgroup during processing.
+    from app.atlas import connect, settings
+
+    uri, name = settings()
+    db = connect(uri)[name]
     if not db.jobs.count_documents({"_id": identifier, "state": "done"}):
         raise RuntimeError("Public PDF job did not run on this deployment")

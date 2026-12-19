@@ -12,8 +12,8 @@ from deploy.production_config import SERVICES, validate
 
 def services():
     reservations = {
-        "engine": (16, 56, 512),
-        "api": (64, 88, 256),
+        "engine": (16, 96, 512),
+        "api": (64, 128, 256),
         "redis": (8, 16, 32),
         "backup": (16, 24, 176),
         "proxy": (6, 12, 24),
@@ -42,9 +42,9 @@ def services():
 def test_swap_cannot_replace_working_ram():
     host = {"MemAvailable": 231, "MemTotal": 952, "SwapFree": 18227, "SwapTotal": 19456}
     assert preflight.capacity_errors(services(), host, {}) == [
-        "Physical RAM shortfall: 45 MiB"
+        "Physical RAM shortfall: 125 MiB"
     ]
-    host["MemAvailable"] = 276
+    host["MemAvailable"] = 356
     assert not preflight.capacity_errors(services(), host, {})
     assert preflight.capacity_errors(services(), host, {"full": 2})
     host["SwapFree"] = 0
@@ -187,8 +187,8 @@ def test_deploy_inputs(monkeypatch, capsys):
 
 
 def test_compact_capacity_recovers_only_after_two_safe_samples(monkeypatch):
-    host = {"MemAvailable": 296, "MemTotal": 952, "SwapFree": 19141, "SwapTotal": 20479}
-    assert preflight.budget(services())[0] == 276
+    host = {"MemAvailable": 370, "MemTotal": 952, "SwapFree": 19141, "SwapTotal": 20479}
+    assert preflight.budget(services())[0] == 356
     assert not preflight.capacity_errors(services(), host, {})
     assert preflight.capacity_errors(services(), host, {"some": 5}, stage=True)
     monkeypatch.setattr(preflight.time, "sleep", lambda _n: None)
@@ -285,3 +285,50 @@ def test_image_retention_only_exact_unreferenced_tags(monkeypatch, tmp_path):
     monkeypatch.setattr(cleanup, "docker", fake)
     cleanup.cleanup(tmp_path)
     assert removed == [legacy, "mrh-pdf-hub:" + failed]
+
+
+@pytest.mark.parametrize(
+    ("pressure", "passes"),
+    [([0, 0, 2, 0, 0, 0], True), ([2, 0, 0] * 3, False)],
+)
+def test_activation_needs_three_consecutive_safe_intervals(monkeypatch, pressure, passes):
+    from deploy import memory_check
+
+    readings = iter(pressure)
+    monkeypatch.setattr(memory_check.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(memory_check, "sample", lambda *a, **kw: ["unchanged"])
+    monkeypatch.setattr(
+        preflight, "read_memory", lambda: ({"MemAvailable": 150}, {"full": next(readings)})
+    )
+    if passes:
+        memory_check.verify_stability(lambda *args: None)
+    else:
+        with pytest.raises(RuntimeError, match="pressure"):
+            memory_check.verify_stability(lambda *args: None)
+    assert not list(readings)
+
+
+@pytest.mark.parametrize("last", ["done", "running", "failed"])
+def test_preview_allows_worker_budget_and_requires_completion(monkeypatch, last):
+    from deploy import public_smoke
+
+    clock = [0]
+    monkeypatch.setattr(public_smoke.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(public_smoke.time, "sleep", lambda t: clock.__setitem__(0, clock[0] + t))
+
+    class Web:
+        def get(self, path):
+            return self
+
+        def raise_for_status(self):
+            return self
+
+        def json(self):
+            return {"state": "running" if clock[0] < 170 else last}
+
+    if last == "done":
+        public_smoke.wait_for_result(Web(), "/example")
+    else:
+        with pytest.raises(RuntimeError, match=last):
+            public_smoke.wait_for_result(Web(), "/example")
+    assert 170 <= clock[0] <= 243
