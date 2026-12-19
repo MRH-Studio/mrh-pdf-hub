@@ -5,6 +5,11 @@ from .store import CATALOG, db, now
 
 
 def migrate():
+    # Materialize collections normally created lazily on the first user operation.
+    existing = set(db.list_collection_names())
+    for name in ("audit", "ai_events", "chats", "health", "meters", "refunds", "usage"):
+        if name not in existing:
+            db.create_collection(name)
     db.roles.update_one(
         {"_id": "super_admin"},
         {"$setOnInsert": {"scope": "owner administration"}},

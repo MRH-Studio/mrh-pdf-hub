@@ -1,0 +1,40 @@
+# Single-process API and schedulers. Keep untrusted document execution isolated.
+services:
+  worker:
+    profiles: [dedicated]
+  housekeeping:
+    profiles: [dedicated]
+  api:
+    command: [python, -m, app.compact]
+    depends_on:
+      engine: {condition: service_healthy}
+    environment:
+      MRH_COMPACT: "1"
+    mem_reservation: 64m
+    mem_limit: 88m
+    memswap_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      start_period: 120s
+      timeout: 15s
+      interval: 30s
+  engine:
+    mem_reservation: 16m
+    mem_limit: 56m
+    memswap_limit: 512m
+    cpus: 0.55
+  backup:
+    mem_reservation: 16m
+    mem_limit: 24m
+    memswap_limit: 176m
+    cpus: 0.15
+  redis:
+    mem_reservation: 8m
+    mem_limit: 16m
+    memswap_limit: 32m
+    command: ["sh","-c","exec redis-server --appendonly yes --maxmemory 6mb --maxmemory-policy noeviction --requirepass \"$$REDIS_PASSWORD\""]
+  proxy:
+    mem_reservation: 6m
+    mem_limit: 12m
+    memswap_limit: 24m
+    cpus: 0.15

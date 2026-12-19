@@ -163,6 +163,18 @@ def ready():
     db.command("ping")
     import os
 
+    if hasattr(app.state, "background"):
+        import socket
+        from datetime import timedelta
+
+        from .store import now
+
+        if not all(t.is_alive() for t in app.state.background) or db.health.count_documents({
+            "_id": {"$in": ["worker", "housekeeping"]},
+            "host": socket.gethostname(),
+            "seen": {"$gte": now() - timedelta(seconds=90)},
+        }) != 2:
+            raise HTTPException(503, "Waiting for worker heartbeats.")
     if os.getenv("PREVIEW_QUEUE") == "mongo":
         config()
         return {"status": "ready", "queue": "disposable local preview"}

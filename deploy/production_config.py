@@ -11,8 +11,6 @@ from app.atlas import settings
 DATA = Path("/home/mrh123/data/Project-2")
 SERVICES = {
     "api",
-    "worker",
-    "housekeeping",
     "migrate",
     "engine",
     "proxy",
