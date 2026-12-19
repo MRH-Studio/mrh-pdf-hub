@@ -8,12 +8,8 @@ import shutil
 import subprocess
 import zipfile
 
-import pikepdf
-import pypdfium2 as pdfium
 from PIL import Image, ImageDraw, ImageOps
 from pypdf import PdfReader, PdfWriter
-from reportlab.lib.utils import ImageReader
-from reportlab.pdfgen.canvas import Canvas
 
 from . import tool_types
 from .tool_types import OFFICE, OVERLAYS
@@ -120,6 +116,8 @@ def validate_input(tool, path, index, opts, max_pages):
     with path.open("rb") as f:
         need(b"%PDF-" in f.read(1024), "Expected a PDF file.")
     if tool == "repair-pdf":
+        import pikepdf
+
         with pikepdf.open(path, attempt_recovery=True) as pdf:
             return len(pdf.pages)
     reader = PdfReader(path)
@@ -136,6 +134,8 @@ def validate_input(tool, path, index, opts, max_pages):
 
 
 def document_images(path, dpi=144):
+    import pypdfium2 as pdfium
+
     document = pdfium.PdfDocument(str(path))
     try:
         for page in document:
@@ -220,6 +220,9 @@ def page_operation(tool, files, opts, folder):
 
 
 def overlay(tool, files, opts, folder):
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen.canvas import Canvas
+
     writer = PdfWriter(clone_from=files[0])
     selected = set(pages(opts.get("pages"), len(writer.pages)))
     replaced = 0
@@ -346,6 +349,9 @@ def replace_text(page, opts):
 
 
 def raster_pdf(file, opts, folder, redact=False):
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen.canvas import Canvas
+
     target = folder / "document.pdf"
     c = Canvas(str(target), pageCompression=1)
     regions = opts.get("regions", [])
@@ -390,6 +396,8 @@ def raster_pdf(file, opts, folder, redact=False):
 
 
 def compress(file, opts, folder):
+    import pikepdf
+
     level = opts.get("level", "medium")
     need(level in {"low", "medium", "high", "maximum"}, "Choose a compression level.")
     output = folder / "compressed.pdf"
@@ -429,12 +437,12 @@ def compress(file, opts, folder):
 
 
 def run(tool, files, opts, folder, max_pages=500):
-    from .formats import convert, ocr, sign_certificate
-
     folder.mkdir(exist_ok=True, parents=True)
     need(files, "Choose a file.")
     if tool in PAGE_TOOLS or tool == "merge-pdf":
         return page_operation(tool, files, opts, folder)
+    from .formats import convert, ocr, sign_certificate
+
     if tool in OVERLAYS:
         return overlay(tool, files, opts, folder)
     if tool == "compress-pdf":
@@ -447,6 +455,8 @@ def run(tool, files, opts, folder, max_pages=500):
         return sign_certificate(files, opts, folder)
     output = folder / "document.pdf"
     if tool == "repair-pdf":
+        import pikepdf
+
         with pikepdf.open(files[0], attempt_recovery=True) as pdf:
             pdf.save(output)
     elif tool == "protect-pdf" or tool == "unlock-pdf":
