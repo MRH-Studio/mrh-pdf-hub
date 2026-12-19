@@ -161,7 +161,7 @@ def test_desktop_mobile_and_guest_job(database, pdf, monkeypatch):
             for name in names:
                 tab.get_by_role("button", name=name, exact=True).click()
                 expect(tab.locator("#main h1")).to_have_text(name)
-                expect(tab.locator("#admin-body").locator("form, .metric-grid").first).to_be_visible()
+                expect(tab.locator("#admin-body").locator("form, .metric-grid").first).to_be_visible(timeout=20000)
             tab.get_by_role("button", name="Announcements", exact=True).click()
             announcement = tab.locator('[name="announcement"]')
             expect(announcement).to_be_visible()

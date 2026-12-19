@@ -1,11 +1,12 @@
 """Resolve deployment inputs in memory. Never rewrite the operator's dotenv file."""
 
+import json
 import os
 import re
 import sys
 from urllib.parse import urlsplit
 
-from app.atlas import settings
+from app.atlas import deployment_uri, settings
 
 KEYS = (
     "MONGO_URI",
@@ -20,13 +21,31 @@ KEYS = (
 
 def normalize(key, value):
     value = value.strip().lstrip("\ufeff").strip()
+    if key in ("PUBLIC_ORIGIN", "MONGO_URI") and value.startswith("{"):
+        try:
+            record = json.loads(value)
+            value = record[key]
+            if not isinstance(value, str):
+                raise TypeError
+        except (ValueError, KeyError, TypeError):
+            raise SystemExit("Expected a single value for " + key) from None
     # Accept a copied single dotenv assignment or its quoted value.
     for _ in range(2):
         if len(value) > 1 and value[0] == value[-1] and value[0] in ("'", '"'):
             value = value[1:-1].strip()
-        value = re.sub(r"^(?:export\s+)?" + key + r"\s*=\s*", "", value, count=1)
+        if key in ("MONGO_URI", "PUBLIC_ORIGIN"):
+            value = value.strip(chr(96)).strip()
+        label = "(?:MONGO_URI|MONGODB_URI)" if key == "MONGO_URI" else key
+        value = re.sub(
+            r"^(?:export\s+)?" + label + r"\s*[:=]\s*", "", value, count=1, flags=re.IGNORECASE
+        )
     if any(ord(c) < 32 for c in value):
         raise SystemExit("Unexpected multiline setting " + key)
+    if key == "MONGO_URI":
+        try:
+            return deployment_uri(value)
+        except ValueError as error:
+            raise SystemExit("MONGO_URI rejected: " + str(error)) from None
     if key == "PUBLIC_ORIGIN":
         if re.fullmatch(r"[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?::443)?/?", value):
             value = "https://" + value
@@ -48,6 +67,12 @@ def normalize(key, value):
 
 
 def overrides(source):
+    if (
+        source.get("GITHUB_ACTIONS") == "true"
+        and source.get("RUNNER_NAME") == "Public-server-1"
+        and not source.get("MRH_DEPLOY_MONGO_URI")
+    ):
+        raise SystemExit("Production requires the current GitHub MONGO_URI secret.")
     selected = {}
     for key in KEYS:
         raw = source.get("MRH_DEPLOY_" + key)

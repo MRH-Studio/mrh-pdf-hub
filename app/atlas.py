@@ -2,33 +2,113 @@
 
 import os
 import re
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, quote, unquote_plus, urlsplit
+
+
+def _target(uri):
+    scheme, sep, rest = uri.partition("://")
+    if not sep or scheme.lower() not in ("mongodb+srv", "mongodb"):
+        raise ValueError("missing MongoDB URI scheme")
+    authority = rest.partition("/")[0].partition("?")[0]
+    if "@" not in authority:
+        raise ValueError("missing database login or invalid authority")
+    login, hosts = authority.rsplit("@", 1)
+    username, sep, password = login.partition(":")
+    if not sep or not username or not password:
+        raise ValueError("missing database username or password")
+    if not all(ord(c) > 32 and c not in '"\\' for c in uri) or "#" in uri:
+        raise ValueError("invalid whitespace or fragment in URI")
+    try:
+        parts = urlsplit(uri)
+    except ValueError:
+        raise ValueError("malformed Atlas address") from None
+    pattern = r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.mongodb\.net"
+    if parts.scheme == "mongodb+srv":
+        if not re.fullmatch(pattern, hosts.lower()) or parts.hostname != hosts.lower():
+            raise ValueError("expected one Atlas SRV hostname without a port")
+    else:
+        if not all(
+            re.fullmatch(pattern + r"(?::27017)?", h.lower()) for h in hosts.split(",")
+        ):
+            raise ValueError("expected only Atlas seed hosts on the MongoDB port")
+    database = parts.path[1:] or "mrh_pdf_hub"
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,63}", database) or database in {
+        "admin",
+        "local",
+        "config",
+    }:
+        raise ValueError("unsupported database path")
+    try:
+        options = parse_qsl(parts.query, keep_blank_values=True, strict_parsing=True)
+    except ValueError:
+        raise ValueError("malformed Atlas connection options") from None
+    allowed = {
+        "retrywrites",
+        "retryreads",
+        "w",
+        "appname",
+        "authsource",
+        "tls",
+        "ssl",
+        "replicaset",
+        "authmechanism",
+        "readpreference",
+        "compressors",
+        "connecttimeoutms",
+        "serverselectiontimeoutms",
+        "sockettimeoutms",
+    }
+    seen = set()
+    for key, value in options:
+        key = key.lower()
+        if key not in allowed or key in seen:
+            raise ValueError("unsupported or duplicate Atlas connection option")
+        seen.add(key)
+        if key in ("tls", "ssl") and value.lower() != "true":
+            raise ValueError("Atlas connection requires TLS")
+        if key == "authmechanism" and value.upper() not in (
+            "SCRAM-SHA-256",
+            "SCRAM-SHA-1",
+        ):
+            raise ValueError("unsupported Atlas authentication mechanism")
+    if parts.scheme == "mongodb" and not seen.intersection({"tls", "ssl"}):
+        raise ValueError("standard Atlas connection requires explicit TLS")
+    return database
+
+
+def deployment_uri(value):
+    """Normalize the credential component once, before Compose sees it."""
+    scheme, _, raw = value.partition("://")
+    if scheme.lower() not in ("mongodb+srv", "mongodb"):
+        raise ValueError("missing MongoDB URI scheme")
+    credentials, sep, target = raw.rpartition("@")
+    user, colon, password = credentials.partition(":")
+    if not sep or not colon or not user or not password:
+        raise ValueError("missing database username or password")
+    if ".mongodb.net/" in credentials.lower() or password in (
+        "<password>",
+        "<db_password>",
+    ):
+        raise ValueError("incomplete credentials or ambiguous Atlas URI")
+    try:
+        encoded = [
+            quote(unquote_plus(part, errors="strict"), safe="")
+            for part in (user, password)
+        ]
+    except UnicodeError:
+        raise ValueError("invalid credential encoding") from None
+    if "/" not in target.partition("?")[0]:
+        host, query, options = target.partition("?")
+        target = host + "/" + query + options
+    uri = scheme.lower() + "://" + ":".join(encoded) + "@" + target
+    _target(uri)
+    return uri
 
 
 def settings(uri=None):
     uri = os.getenv("MONGO_URI", "") if uri is None else uri
     try:
-        parts = urlsplit(uri)
-        host = parts.hostname or ""
-        database = parts.path[1:] or "mrh_pdf_hub"
-        options = parse_qsl(parts.query, keep_blank_values=True, strict_parsing=True)
-        allowed = {"retrywrites", "retryreads", "w", "appname", "authsource", "tls"}
-        if not (
-            parts.scheme == "mongodb+srv"
-            and parts.username
-            and parts.password
-            and re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.mongodb\.net", host)
-            and parts.port is None
-            and not parts.fragment
-            and all(ord(c) > 32 and c not in '"\\' for c in uri)
-            and re.fullmatch(r"[a-zA-Z0-9_-]{1,63}", database)
-            and database not in {"admin", "local", "config"}
-            and all(
-                k.lower() in allowed and (k.lower() != "tls" or v.lower() == "true")
-                for k, v in options
-            )
-        ):
-            raise ValueError
+        database = _target(uri)
     except (ValueError, UnicodeError):
         raise ValueError(
             "Set MONGO_URI to a credentialed Atlas SRV URI with verified TLS."
