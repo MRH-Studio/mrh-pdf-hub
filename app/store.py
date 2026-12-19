@@ -15,6 +15,8 @@ WEB = BASE / "web"
 ROOT = Path(os.getenv("DATA_ROOT", BASE / ".private")).resolve()
 CATALOG = {t["slug"]: t for t in json.loads((WEB / "catalog.json").read_text("utf-8"))}
 ORIGIN = os.getenv("PUBLIC_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
+if not ORIGIN:
+    raise ValueError("Set PUBLIC_ORIGIN before starting the application.")
 atlas_uri, database_name = settings()
 mongo = connect(atlas_uri)
 db = mongo[database_name]

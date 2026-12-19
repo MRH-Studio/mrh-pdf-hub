@@ -24,14 +24,21 @@ jobs:
           MONGO_URI: mongodb+srv://fixture:fixture@config.mongodb.net/mrh_ci
         run: |
           python deploy/init_env.py
-          docker compose --profile production config --quiet
+          docker compose -f compose.yaml -f compose.low-memory.yaml -f compose.production.yaml --profile production config --quiet
           docker compose -f compose.yaml -f compose.local.yaml config --quiet
           python deploy/validate_stack.py --config-only
           python - <<'PY'
           from pathlib import Path
           from deploy.preflight import SOURCE, budget, render, validate
           cfg = render(Path(".env").resolve())
-          assert budget(cfg["services"])[0] == 768
+          assert budget(cfg["services"])[0] == 720
+          import os
+          os.environ["MRH_DEPLOY_MONGO_URI"] = "mongodb+srv://fixture:fixture@config.mongodb.net/"
+          os.environ["MRH_DEPLOY_PUBLIC_ORIGIN"] = "https://ignored.invalid"
+          effective = render(Path(".env").resolve())["services"]
+          assert effective["api"]["environment"]["PUBLIC_ORIGIN"] == "http://127.0.0.1:8000"
+          for name in ("api", "worker", "housekeeping", "backup", "migrate"):
+              assert effective[name]["environment"]["MONGO_URI"] == os.environ["MRH_DEPLOY_MONGO_URI"]
           try:
               validate(cfg, SOURCE)
           except ValueError as error:

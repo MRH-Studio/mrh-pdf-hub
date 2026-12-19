@@ -82,7 +82,7 @@ async def boundaries(request, call_next):
         request.method not in ("GET", "HEAD", "OPTIONS")
         and path.startswith("/api/")
         and not path.startswith("/api/admin/")
-        and path != "/api/auth/logout"
+        and path not in ("/api/auth/logout", "/api/auth/login")
     ):
         try:
             cfg = await run_in_threadpool(config)

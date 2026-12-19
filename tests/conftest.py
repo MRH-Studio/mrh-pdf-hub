@@ -88,49 +88,18 @@ def user(client, database):
 
 @pytest.fixture
 def owner_auth(monkeypatch, database):
-    from datetime import timedelta
-    from types import SimpleNamespace
+    from fastapi import Response
 
-    import jwt
-    from cryptography.hazmat.primitives.asymmetric import rsa
+    from app.identity import issue
+    from app.store import now, uid
 
-    from app import identity
-    from app.store import now
-
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    issuer = "https://test-team.cloudflareaccess.com"
-    monkeypatch.setenv("CF_ACCESS_ISSUER", issuer)
-    monkeypatch.setenv("CF_ACCESS_AUDIENCE", "app-fixture")
-    monkeypatch.setenv("ADMIN_EMAILS", "owner@example.invalid")
-    database.admin_users.update_one(
-        {"_id": "owner@example.invalid"},
-        {"$set": {"enabled": True, "role": "super_admin"}},
-        upsert=True,
-    )
-    monkeypatch.setattr(
-        identity,
-        "jwks",
-        lambda _: SimpleNamespace(
-            get_signing_key_from_jwt=lambda _: SimpleNamespace(key=key.public_key())
-        ),
-    )
-
-    def header(email="owner@example.invalid", aud="app-fixture", expires=600, token_issuer=None):
-        return {
-            "Cf-Access-Jwt-Assertion": jwt.encode(
-                {
-                    "email": email,
-                    "aud": aud,
-                    "iss": token_issuer or issuer,
-                    "sub": "subject",
-                    "iat": now(),
-                    "exp": now() + timedelta(seconds=expires),
-                },
-                key,
-                algorithm="RS256",
-            )
-        }
-
-    return header
-
-
+    email = uid() + "@example.invalid"
+    monkeypatch.setenv("ADMIN_EMAILS", email)
+    owner = {"_id": uid(), "email": email, "verified": True, "name": "Owner",
+             "hash": "disabled fixture", "created": now()}
+    database.users.insert_one(owner)
+    database.admin_users.insert_one({"_id": email, "enabled": True, "role": "super_admin"})
+    response = Response()
+    issue(response, owner)
+    cookie = response.headers["set-cookie"].split(";", 1)[0]
+    return lambda: {"Cookie": cookie}

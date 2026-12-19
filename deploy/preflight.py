@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -75,7 +76,8 @@ def render(env_file):
     clean = {
         k: v
         for k, v in os.environ.items()
-        if k not in keys and not k.startswith("COMPOSE_")
+        if (k not in keys or k.startswith("MRH_DEPLOY_"))
+        and not k.startswith("COMPOSE_")
     }
     result = subprocess.run(
         [
@@ -91,6 +93,8 @@ def render(env_file):
             "-",
             "-f",
             str(SOURCE / "compose.low-memory.yaml"),
+            "-f",
+            str(SOURCE / "compose.production.yaml"),
             "--profile",
             "production",
             "config",
@@ -108,6 +112,34 @@ def render(env_file):
             "Compose could not parse the production configuration. Check .env syntax and Compose support for !override."
         )
     return json.loads(result.stdout)
+
+
+def check_origin_port():
+    # A previous PDF Hub proxy may already own this exact loopback binding.
+    try:
+        rows = subprocess.check_output(
+            [
+                "docker",
+                "ps",
+                "--filter",
+                "label=com.docker.compose.project=mrh-pdf-hub",
+                "--filter",
+                "label=com.docker.compose.service=proxy",
+                "--format",
+                "{{.Ports}}",
+            ],
+            text=True,
+        )
+        if (
+            "127.0.0.1:18080->8080/tcp" in rows.strip().split(", ")
+            and rows.strip().count("->") == 1
+        ):
+            return []
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 18080))
+    except (OSError, subprocess.CalledProcessError):
+        return ["Cannot reserve the PDF Hub origin at 127.0.0.1:18080"]
+    return []
 
 
 def docker_errors():
@@ -128,7 +160,9 @@ def docker_errors():
         try:
             disk = os.statvfs(path)
         except OSError:
-            errors.append("Cannot verify free space on the release or Docker filesystem")
+            errors.append(
+                "Cannot verify free space on the release or Docker filesystem"
+            )
             break
         if disk.f_bavail * disk.f_frsize < 8 * 1024**3:
             errors.append("Require 8 GiB free on release and Docker filesystems")
@@ -153,6 +187,7 @@ def main():
     except ValueError as exc:
         errors.append(str(exc))
     errors.extend(docker_errors())
+    errors.extend(check_origin_port())
     for problem in errors:
         print("::error::" + problem, flush=True)
     return int(bool(errors))

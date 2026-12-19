@@ -32,6 +32,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {persist-credentials: false, ref: "${{ github.sha }}"}
       - name: Check the private environment and available VPS resources
+        env:
+          MRH_DEPLOY_PUBLIC_ORIGIN: ${{ secrets.PUBLIC_ORIGIN }}
+          MRH_DEPLOY_MONGO_URI: ${{ secrets.MONGO_URI }}
+          MRH_DEPLOY_ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          MRH_DEPLOY_OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+          MRH_DEPLOY_SMTP_USER: ${{ secrets.SMTP_USER }}
+          MRH_DEPLOY_SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MRH_DEPLOY_NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: python3 -m deploy.preflight
   package:
     needs: preflight
@@ -74,6 +82,13 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          MRH_DEPLOY_PUBLIC_ORIGIN: ${{ secrets.PUBLIC_ORIGIN }}
+          MRH_DEPLOY_MONGO_URI: ${{ secrets.MONGO_URI }}
+          MRH_DEPLOY_ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          MRH_DEPLOY_OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+          MRH_DEPLOY_SMTP_USER: ${{ secrets.SMTP_USER }}
+          MRH_DEPLOY_SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MRH_DEPLOY_NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           BUNDLE_ID: ${{ needs.package.outputs.artifact }}
           BUNDLE_SHA256: ${{ needs.package.outputs.digest }}
         run: bash deploy/rollout.sh "$GITHUB_SHA"

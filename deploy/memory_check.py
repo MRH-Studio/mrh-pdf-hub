@@ -37,10 +37,8 @@ def memory_usage(membership, root=Path("/sys/fs/cgroup")):
     raise RuntimeError("Missing container memory controller")
 
 
-def sample(invoke, include_tunnel=True):
+def sample(invoke, require_ready=True):
     expected = {"api", "worker", "housekeeping", "backup", "redis", "proxy", "engine"}
-    if include_tunnel:
-        expected.add("tunnel")
     ids = invoke("ps", "-q", *sorted(expected), capture=True).stdout.split()
     if len(ids) != len(expected):
         raise RuntimeError("Missing PDF Hub runtime container")
@@ -57,7 +55,7 @@ def sample(invoke, include_tunnel=True):
         name, pid, restarts, killed, limit, status = row.split()
         if name not in expected or restarts != "0" or killed != "false" or pid == "0":
             raise RuntimeError("Container missing, restarted or killed: " + name)
-        if status == "unhealthy" or (include_tunnel and status == "starting"):
+        if status == "unhealthy" or (require_ready and status == "starting"):
             raise RuntimeError("Health probe failed: " + name)
         current, peak = memory_usage(Path(f"/proc/{pid}/cgroup").read_text())
         usage[name] = {

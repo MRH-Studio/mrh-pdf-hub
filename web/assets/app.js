@@ -323,7 +323,7 @@ async function route() {
     if (gen === generation) await admin.render();
     return;
   }
-  if (state.session?.maintenance) {
+  if (state.session?.maintenance && path !== "/login") {
     page("Scheduled maintenance", state.session.maintenance_message, "");
     return;
   }

@@ -16,7 +16,6 @@ def services():
         "api": (80, 144, 192),
         "redis": (16, 32, 32),
         "backup": (64, 112, 176),
-        "tunnel": (48, 64, 96),
         "proxy": (16, 24, 24),
     }
     output = {}
@@ -29,15 +28,23 @@ def services():
             "memswap_limit": combined * preflight.MIB,
         }
     output["engine"]["network_mode"] = "none"
+    output["proxy"]["ports"] = [
+        {
+            "host_ip": "127.0.0.1",
+            "published": "18080",
+            "target": 8080,
+            "protocol": "tcp",
+        }
+    ]
     return output
 
 
 def test_swap_cannot_replace_working_ram():
     host = {"MemAvailable": 231, "MemTotal": 952, "SwapFree": 18227, "SwapTotal": 19456}
     assert preflight.capacity_errors(services(), host, {}) == [
-        "Physical RAM shortfall: 537 MiB"
+        "Physical RAM shortfall: 489 MiB"
     ]
-    host["MemAvailable"] = 768
+    host["MemAvailable"] = 720
     assert not preflight.capacity_errors(services(), host, {})
     assert preflight.capacity_errors(services(), host, {"full": 2})
     host["SwapFree"] = 0
@@ -61,14 +68,14 @@ def test_configuration_reports_names_only(monkeypatch, tmp_path):
 
     def compose(command, **options):
         assert "MONGO_URI" not in options["env"]
-        assert "${MONGO_URI:-}" in options["input"]
+        assert "${MONGO_URI:-${MRH_DEPLOY_MONGO_URI:-}}" in options["input"]
         return subprocess.CompletedProcess(command, 0, json.dumps(config))
 
     monkeypatch.setattr(subprocess, "run", compose)
     with pytest.raises(ValueError) as caught:
         validate(preflight.render(tmp_path / ".env"), preflight.SOURCE)
     detail = str(caught.value)
-    assert "MONGO_URI" in detail and "TUNNEL_TOKEN" in detail
+    assert "MONGO_URI" in detail and "OWNER_EMAIL" in detail
     assert "private-fixture" not in detail and "SMTP_PASSWORD" not in detail
 
 
@@ -92,3 +99,34 @@ def test_legacy_and_unified_cgroup_measurements(tmp_path):
     (unified / "memory.events").write_text("oom 1\noom_kill 0\n")
     with pytest.raises(RuntimeError):
         memory_usage("0::/unified", tmp_path)
+
+
+def test_private_origin_only():
+    from deploy.production_config import validate_ports
+
+    cfg = services()
+    validate_ports(cfg)
+    for invalid in ("0.0.0.0", "::", ""):
+        cfg["proxy"]["ports"][0]["host_ip"] = invalid
+        with pytest.raises(ValueError):
+            validate_ports(cfg)
+    cfg = services()
+    cfg["api"]["ports"] = cfg["proxy"]["ports"]
+    with pytest.raises(ValueError):
+        validate_ports(cfg)
+
+
+def test_origin_collision(monkeypatch):
+    import socket
+
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **k: "")
+
+    def occupied(*args):
+        raise OSError("occupied")
+
+    monkeypatch.setattr(socket, "socket", occupied)
+    assert preflight.check_origin_port()
+    monkeypatch.setattr(
+        subprocess, "check_output", lambda *a, **k: "127.0.0.1:18080->8080/tcp"
+    )
+    assert not preflight.check_origin_port()

@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 
-def test_desktop_mobile_and_guest_job(database, pdf, monkeypatch, owner_auth):
+def test_desktop_mobile_and_guest_job(database, pdf, monkeypatch):
     import uvicorn
     from playwright.sync_api import expect, sync_playwright
 
@@ -138,8 +138,22 @@ def test_desktop_mobile_and_guest_job(database, pdf, monkeypatch, owner_auth):
                 else:
                     expect(tab.locator("#operation button[type=submit]")).to_have_text(item["name"])
                     expect(tab.locator("#picked")).to_be_attached()
-            tab.set_extra_http_headers(owner_auth())
-            tab.goto(origin + "/admin")
+            # Reuse the verified native login. Neither the role nor the allowlist alone suffices.
+            assert tab.request.get(origin + "/api/admin/overview").status == 403
+            database.admin_users.insert_one({"_id": email, "enabled": True, "role": "super_admin"})
+            assert tab.request.get(origin + "/api/admin/overview").status == 403
+            monkeypatch.setenv("ADMIN_EMAILS", email)
+            database.settings.update_one({"_id": "site"}, {"$set": {"maintenance": True}})
+            try:
+                tab.context.clear_cookies()
+                tab.goto(origin + "/login?next=%2Fadmin")
+                tab.get_by_label("Email address").fill(email)
+                tab.get_by_label("Password", exact=True).fill(password)
+                tab.locator("#auth button[type=submit]").click()
+                expect(tab).to_have_url(origin + "/admin")
+            finally:
+                database.settings.update_one({"_id": "site"}, {"$set": {"maintenance": False}})
+            tab.reload()
             sections = tab.locator("[data-section]")
             expect(sections.first).to_be_visible()
             names = sections.all_text_contents()

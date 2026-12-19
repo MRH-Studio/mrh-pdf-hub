@@ -18,8 +18,22 @@ SERVICES = {
     "proxy",
     "redis",
     "backup",
-    "tunnel",
 }
+
+
+def validate_ports(services):
+    for name, service in services.items():
+        ports = service.get("ports", [])
+        if name != "proxy" and ports:
+            raise ValueError("Only the proxy can publish a port")
+        if name == "proxy" and (
+            len(ports) != 1
+            or ports[0].get("host_ip") != "127.0.0.1"
+            or str(ports[0].get("published")) != "18080"
+            or ports[0].get("target") != 8080
+            or ports[0].get("protocol") != "tcp"
+        ):
+            raise ValueError("Require the private PDF Hub loopback origin")
 
 
 def validate(config, release):
@@ -33,14 +47,11 @@ def validate(config, release):
     for name, net in config["networks"].items():
         if net.get("external") or net["name"] != "mrh-pdf-hub_" + name:
             raise ValueError("External or shared production network")
+    validate_ports(services)
     for name, service in services.items():
-        if (
-            service.get("ports")
-            or service.get("container_name")
-            or service.get("privileged")
-        ):
+        if service.get("container_name") or service.get("privileged"):
             raise ValueError(
-                "Production services require isolated names and zero published ports"
+                "Production services require isolated names and restricted privileges"
             )
         if service.get("network_mode") != ("none" if name == "engine" else None):
             raise ValueError("Unexpected network mode")
@@ -63,15 +74,11 @@ def validate(config, release):
         "SMTP_PASSWORD",
         "NVIDIA_API_KEY",
         "ADMIN_EMAILS",
-        "CF_ACCESS_AUDIENCE",
-        "CF_ACCESS_ISSUER",
         "DATA_KEY",
         "MONGO_URI",
         "PUBLIC_ORIGIN",
     )
     missing = [key for key in required if not (env.get(key) or "").strip()]
-    if not (services["tunnel"]["environment"].get("TUNNEL_TOKEN") or "").strip():
-        missing.append("TUNNEL_TOKEN")
     if not (services["redis"]["environment"].get("REDIS_PASSWORD") or "").strip():
         missing.append("REDIS_PASSWORD")
     if missing:
@@ -82,7 +89,7 @@ def validate(config, release):
             raise ValueError
     except ValueError:
         raise ValueError("Invalid DATA_KEY") from None
-    for field in ("PUBLIC_ORIGIN", "CF_ACCESS_ISSUER", "NVIDIA_BASE_URL"):
+    for field in ("PUBLIC_ORIGIN", "NVIDIA_BASE_URL"):
         try:
             origin = urlsplit(env[field])
             if (
@@ -99,8 +106,10 @@ def validate(config, release):
         except ValueError:
             raise ValueError("Invalid HTTPS setting: " + field) from None
     _, database = settings(env["MONGO_URI"])
-    if database.startswith("mrh_ci"):
-        raise ValueError("MONGO_URI must select the production Atlas database")
+    if database != "mrh_pdf_hub":
+        raise ValueError(
+            "MONGO_URI must select the dedicated mrh_pdf_hub Atlas database"
+        )
 
 
 if __name__ == "__main__":

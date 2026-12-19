@@ -33,7 +33,6 @@ def main():
             "SMTP_USER",
             "SMTP_PASSWORD",
             "ADMIN_EMAILS",
-            "TUNNEL_TOKEN",
             "NVIDIA_API_KEY",
             "ENGINE_SOCKET",
             "WORKER_TYPE",

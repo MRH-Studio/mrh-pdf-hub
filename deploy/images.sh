@@ -2,7 +2,7 @@
 # Run on an isolated GitHub-hosted Linux runner. Use only local images for scans.
 set -euo pipefail
 prefix="mrh-pdf-hub-$GITHUB_SHA"
-targets=(server backup engine redis-service proxy-service tunnel-service)
+targets=(server backup engine redis-service proxy-service)
 images=()
 for target in "${targets[@]}"; do images+=("$prefix:$target"); done
 case "$1" in
@@ -10,7 +10,6 @@ case "$1" in
         for target in "${targets[@]}"; do
             docker build --target "$target" --tag "$prefix:$target" .
         done
-        docker run --rm --network none "$prefix:tunnel-service" version
         docker run --rm --network none "$prefix:engine" sh -ec 'soffice --version; tesseract --list-langs | grep -Fx hin; java -jar "$VERAPDF_CLI" --version'
         ;;
     scan)

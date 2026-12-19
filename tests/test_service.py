@@ -53,7 +53,7 @@ def png(color="green"):
     return ("proof.png", out.getvalue(), "image/png")
 
 
-def test_owner_boundary(client, owner_auth):
+def test_owner_boundary(client, owner_auth, database, monkeypatch):
     import re
 
     from app.main import app
@@ -72,13 +72,27 @@ def test_owner_boundary(client, owner_auth):
         assert client.get(path).status_code == 403
         for h in (
             {"Cf-Access-Jwt-Assertion": "invalid"},
-            owner_auth("another@example.invalid"),
-            owner_auth(aud="different"),
-            owner_auth(expires=-5),
-            owner_auth(token_issuer="https://other-team.cloudflareaccess.com"),
+            {"Cookie": "mrh_session=forged"},
+            {"Cf-Access-Authenticated-User-Email": "owner@example.invalid"},
         ):
             assert client.get(path, headers=h).status_code == 403
         assert client.get(path, headers=owner_auth()).status_code == 200
+
+    import os
+    email = os.environ["ADMIN_EMAILS"]
+    def denied():
+        assert client.get("/api/admin/overview", headers=owner_auth()).status_code == 403
+
+    monkeypatch.setenv("ADMIN_EMAILS", "different@example.invalid")
+    denied()
+    monkeypatch.setenv("ADMIN_EMAILS", email)
+    database.admin_users.update_one({"_id": email}, {"$set": {"enabled": False}})
+    denied()
+    database.admin_users.update_one({"_id": email}, {"$set": {"enabled": True}})
+    for fields in ({"verified": False}, {"verified": True, "blocked": True},
+                   {"blocked": False, "version": 1}):
+        database.users.update_one({"email": email}, {"$set": fields})
+        denied()
     assert (
         client.post(
             "/api/auth/logout", headers={"Origin": "https://another.invalid"}
