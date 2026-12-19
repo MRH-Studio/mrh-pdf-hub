@@ -6,17 +6,20 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .engine import external
-
 
 @contextmanager
 def office_template():
+    if os.getenv("MRH_LOW_MEMORY") == "1":
+        yield
+        return
     if os.getenv("ENGINE_SOCKET") and not os.getenv("MRH_ENGINE_SERVER"):
         yield
         return
     if not shutil.which("soffice") or os.getenv("MRH_OFFICE_TEMPLATE"):
         yield
         return
+    from .engine import external
+
     with TemporaryDirectory(prefix="mrh-office-init-") as folder:
         profile = Path(folder) / "profile"
         try:

@@ -10,7 +10,6 @@ from PIL import Image
 from pydantic import Field
 from pymongo.errors import DuplicateKeyError
 
-from .engine import verified_image
 from .identity import admin, mail, user_required
 from .settings import Model, quote
 from .store import audit, check, clean, config, db, now, private_path, transaction, uid
@@ -141,6 +140,8 @@ def order_qr(identifier: str, request: Request):
 
 
 def save_image(upload, relative):
+    from .engine import verified_image
+
     check(
         upload.size and upload.size <= 5000000,
         "Choose a JPG, WebP or PNG up to 5 MB.",
@@ -327,7 +328,7 @@ def review(identifier: str, data: Review, request: Request):
         if user:
             mail(
                 user["email"],
-                "Payment update · " + status,
+                "Payment update Â· " + status,
                 f"Order {identifier}: {status}. {data.reason}",
                 s,
             )

@@ -86,6 +86,8 @@ def main():
             "-f",
             str(compose),
             "-f",
+            str(ROOT / "compose.low-memory.yaml"),
+            "-f",
             str(overlay),
         ]
 
@@ -120,9 +122,11 @@ def main():
             services["engine"]["network_mode"] == "none"
             and services["engine"]["read_only"]
         )
-        assert services["engine"]["tmpfs"] == ["/tmp:size=512m,mode=1777"]
-        for name in ("redis", "engine", "worker", "api"):
-            assert int(services[name]["mem_limit"]) > 0
+        assert services["engine"]["tmpfs"] == ["/tmp:size=96m,mode=1777"]
+        for service in services.values():
+            assert 0 < int(service["mem_reservation"]) <= int(service["mem_limit"]) <= int(service["memswap_limit"])
+        for name in ("worker", "engine"):
+            assert services[name]["environment"]["MRH_WORKER_SLOTS"] == "1"
         assert float(services["engine"]["cpus"]) > 0 and int(services["engine"]["pids_limit"]) > 0
         for name in ("worker", "housekeeping", "engine", "api", "redis"):
             assert services[name]["healthcheck"]["test"]
@@ -224,6 +228,15 @@ def main():
             assert status["state"] == "done", status.get("message")
             original = get(path + "/download")
             assert PdfReader(io.BytesIO(original)).pages[0].rotation == 90
+            # Run the same smoke probe inside the constrained API container.
+            with (ROOT / "deploy/public_smoke.py").open("rb") as smoke:
+                subprocess.run(
+                    [*command, "exec", "-T", "-e", "PUBLIC_ORIGIN=http://127.0.0.1:8000",
+                     "api", "python", "-"], stdin=smoke, env=env, check=True, timeout=210,
+                )
+            from deploy.memory_check import sample
+
+            sample(invoke, include_tunnel=False)
             invoke("stop", "backup")
             invoke("run", "--rm", "--no-deps", "backup", "once")
             archive = max((data / "Backups/MongoDB").glob("atlas-*.archive.gz"))

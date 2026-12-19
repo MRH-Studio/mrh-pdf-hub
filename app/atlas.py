@@ -4,9 +4,6 @@ import os
 import re
 from urllib.parse import parse_qsl, urlsplit
 
-from pymongo import MongoClient
-from pymongo.errors import PyMongoError
-
 
 def settings(uri=None):
     uri = os.getenv("MONGO_URI", "") if uri is None else uri
@@ -40,6 +37,9 @@ def settings(uri=None):
 
 
 def connect(uri):
+    from pymongo import MongoClient
+    from pymongo.errors import PyMongoError
+
     settings(uri)
     try:
         return MongoClient(

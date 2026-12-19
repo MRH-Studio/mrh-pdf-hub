@@ -6,6 +6,8 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from app.atlas import settings
+
 DATA = Path("/home/mrh123/data/Project-2")
 SERVICES = {
     "api",
@@ -55,7 +57,7 @@ def validate(config, release):
             ):
                 raise ValueError("Unexpected persistent or configuration mount")
     env = services["api"]["environment"]
-    for key in (
+    required = (
         "OWNER_EMAIL",
         "SMTP_USER",
         "SMTP_PASSWORD",
@@ -65,29 +67,40 @@ def validate(config, release):
         "CF_ACCESS_ISSUER",
         "DATA_KEY",
         "MONGO_URI",
-    ):
-        if not env.get(key, "").strip():
-            raise ValueError("Missing production setting " + key)
-    if not services["tunnel"]["environment"].get("TUNNEL_TOKEN"):
-        raise ValueError("Missing production setting TUNNEL_TOKEN")
-    if len(base64.b64decode(env["DATA_KEY"], altchars=b"-_", validate=True)) != 32:
-        raise ValueError("Invalid DATA_KEY")
-    origin = urlsplit(env["PUBLIC_ORIGIN"])
-    if (
-        origin.scheme != "https"
-        or not origin.hostname
-        or origin.path
-        or origin.query
-        or origin.fragment
-        or origin.username
-        or origin.password
-    ):
-        raise ValueError("Set PUBLIC_ORIGIN to the PDF Hub HTTPS origin")
-    if not env["CF_ACCESS_ISSUER"].startswith("https://"):
-        raise ValueError("Set the HTTPS Cloudflare Access issuer")
-    db = urlsplit(env["MONGO_URI"])
-    if db.scheme != "mongodb+srv" or db.path.lstrip("/").startswith("mrh_ci"):
-        raise ValueError("Set MONGO_URI to the production Atlas database")
+        "PUBLIC_ORIGIN",
+    )
+    missing = [key for key in required if not (env.get(key) or "").strip()]
+    if not services["tunnel"]["environment"].get("TUNNEL_TOKEN", "").strip():
+        missing.append("TUNNEL_TOKEN")
+    if not services["redis"]["environment"].get("REDIS_PASSWORD", "").strip():
+        missing.append("REDIS_PASSWORD")
+    if missing:
+        raise ValueError("Missing VPS settings: " + ", ".join(missing))
+    try:
+        key = base64.b64decode(env["DATA_KEY"], altchars=b"-_", validate=True)
+        if len(key) != 32:
+            raise ValueError
+    except ValueError:
+        raise ValueError("Invalid DATA_KEY") from None
+    for field in ("PUBLIC_ORIGIN", "CF_ACCESS_ISSUER", "NVIDIA_BASE_URL"):
+        try:
+            origin = urlsplit(env[field])
+            if (
+                origin.scheme != "https"
+                or not origin.hostname
+                or origin.query
+                or origin.fragment
+                or origin.username
+                or origin.password
+                or origin.port not in (None, 443)
+                or (field == "PUBLIC_ORIGIN" and origin.path)
+            ):
+                raise ValueError
+        except ValueError:
+            raise ValueError("Invalid HTTPS setting: " + field) from None
+    _, database = settings(env["MONGO_URI"])
+    if database.startswith("mrh_ci"):
+        raise ValueError("MONGO_URI must select the production Atlas database")
 
 
 if __name__ == "__main__":

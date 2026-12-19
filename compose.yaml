@@ -67,7 +67,7 @@ services:
   worker:
     <<: *app
     healthcheck: &worker_health
-      test: ["CMD", "python", "-c", "import os,socket,sys; from datetime import timedelta; from app.store import db,now; sys.exit(db.health.count_documents({'_id':os.getenv('WORKER_TYPE','worker'),'host':socket.gethostname(),'seen':{'$$gte':now()-timedelta(seconds=90)}}) != 1)"]
+      test: ["CMD", "python", "-m", "app.worker_health"]
       interval: 25s
       timeout: 8s
       retries: 4

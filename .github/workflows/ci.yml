@@ -50,7 +50,7 @@ jobs:
           bash deploy/ci-native.sh
       - name: Exercise native documents without database credentials
         run: |
-          bash deploy/ci-report.sh documents python -m pytest -q --junitxml=reports/documents.xml tests/test_documents.py tests/test_atlas_config.py tests/test_atlas_archive.py tests/test_deploy_env.py
+          bash deploy/ci-report.sh documents python -m pytest -q --junitxml=reports/documents.xml tests/test_documents.py tests/test_atlas_config.py tests/test_atlas_archive.py tests/test_deploy_env.py tests/test_preflight.py
           python -c "from xml.etree.ElementTree import parse; s=parse('reports/documents.xml').find('testsuite'); assert int(s.get('skipped')) == 0"
       - name: Test on dedicated Atlas namespaces and Redis
         env:
@@ -68,7 +68,7 @@ jobs:
             "$RUNNER_TEMP/mrh-native/$tool" --version
           done
           bash deploy/ci-report.sh tests python -m pytest -ra --tb=short --junitxml=reports/tests.xml tests
-          python -c "from xml.etree.ElementTree import parse; s=parse('reports/tests.xml').find('testsuite'); assert int(s.get('tests')) >= 82 and sum(int(s.get(k)) for k in ('skipped','failures','errors')) == 0"
+          python -c "from xml.etree.ElementTree import parse; s=parse('reports/tests.xml').find('testsuite'); assert int(s.get('tests')) >= 84 and sum(int(s.get(k)) for k in ('skipped','failures','errors')) == 0"
       - name: Record gate status
         if: ${{ !cancelled() && github.event.repository.private }}
         env:

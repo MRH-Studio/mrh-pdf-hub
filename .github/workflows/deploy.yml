@@ -18,12 +18,51 @@ jobs:
         with: {persist-credentials: false, ref: "${{ github.sha }}"}
       - env: {GH_TOKEN: "${{ github.token }}"}
         run: bash deploy/require-checks.sh "$GITHUB_SHA" --wait
-  production:
+  preflight:
     needs: verify
-    if: github.ref == 'refs/heads/main' && needs.verify.result == 'success'
+    if: github.ref == 'refs/heads/main' && needs.verify.result == 'success' && github.event.repository.private
     runs-on: self-hosted
     environment: production
     permissions: {contents: read}
+    timeout-minutes: 5
+    steps:
+      - name: Verify the assigned VPS runner
+        shell: bash
+        run: test "$RUNNER_NAME" = Public-server-1 && test "$RUNNER_OS" = Linux
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false, ref: "${{ github.sha }}"}
+      - name: Check the private environment and available VPS resources
+        run: python3 -m deploy.preflight
+  package:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    permissions: {contents: read}
+    timeout-minutes: 40
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.pack.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false, ref: "${{ github.sha }}"}
+      - run: bash deploy/ci-tool.sh trivy
+      - run: bash deploy/images.sh build
+      - run: bash deploy/images.sh scan
+      - id: pack
+        run: bash deploy/images.sh pack
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pdf-hub-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pdf-hub.tar.gz
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+  production:
+    needs: package
+    if: github.ref == 'refs/heads/main' && needs.package.result == 'success'
+    runs-on: self-hosted
+    environment: production
+    permissions: {contents: read, actions: read}
     timeout-minutes: 80
     steps:
       - name: Verify the assigned VPS runner
@@ -31,8 +70,10 @@ jobs:
         run: test "$RUNNER_NAME" = Public-server-1 && test "$RUNNER_OS" = Linux
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {persist-credentials: false, ref: "${{ github.sha }}"}
-      - run: bash deploy/ci-tool.sh trivy
       - name: Deploy and verify Project-2
         shell: bash
-        env: {GH_TOKEN: "${{ github.token }}"}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE_ID: ${{ needs.package.outputs.artifact }}
+          BUNDLE_SHA256: ${{ needs.package.outputs.digest }}
         run: bash deploy/rollout.sh "$GITHUB_SHA"

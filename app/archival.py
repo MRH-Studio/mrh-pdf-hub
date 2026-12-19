@@ -55,7 +55,7 @@ def archival(source, folder):
         [
             "java",
             "-Xms16m",
-            "-Xmx256m",
+            "-Xmx96m" if os.getenv("MRH_LOW_MEMORY") == "1" else "-Xmx256m",
             "-XX:+UseSerialGC",
             "-XX:ActiveProcessorCount=2",
             "-XX:MaxMetaspaceSize=192m",

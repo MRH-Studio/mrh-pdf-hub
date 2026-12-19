@@ -27,6 +27,11 @@ def checksum(path):
 
 
 def tool(command, uri, *args):
+    if os.getenv("MRH_LOW_MEMORY") == "1":
+        if command == "mongodump":
+            args = (*args, "--numParallelCollections=1")
+        elif command == "mongorestore":
+            args = (*args, "--numParallelCollections=1", "--numInsertionWorkersPerCollection=1")
     with tempfile.TemporaryDirectory() as scratch:
         config = Path(scratch, "tools.json")
         with config.open("x", encoding="utf-8") as out:

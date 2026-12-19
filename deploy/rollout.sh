@@ -17,14 +17,14 @@ mkdir -p "$history"
 release=$(mktemp -d "$history/${sha:0:12}.XXXXXXXX")
 git archive "$sha" | tar -x -C "$release"
 cd "$release"
+# The runner service environment must never override the VPS configuration.
+unset PUBLIC_ORIGIN DATA_KEY REDIS_PASSWORD MONGO_URI OWNER_EMAIL SMTP_USER SMTP_PASSWORD
+unset NVIDIA_API_KEY NVIDIA_BASE_URL CF_ACCESS_ISSUER CF_ACCESS_AUDIENCE ADMIN_EMAILS
+unset TUNNEL_TOKEN TRUST_TUNNEL_CLIENT_IP COMPOSE_PROFILES COMPOSE_FILE COMPOSE_ENV_FILES
 docker version >/dev/null
 docker compose version
 test "$(uname -m)" = x86_64
-docker_root=$(docker info --format '{{.DockerRootDir}}')
-cpu=$(nproc)
-ram=$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)
-disk=$(df -Pk "$docker_root" | awk 'END {print $4}')
-echo "Available CPU threads: $cpu; memory: $ram KiB; Docker filesystem: $disk KiB"
+python3 -m deploy.preflight
 for kind in container network volume; do
     count=$(docker "$kind" ls -q | wc -l)
     echo "$count existing Docker $kind objects"
@@ -39,7 +39,6 @@ for net in private ingress outbound; do
     fi
 done
 python3 deploy/init_env.py --production "$root" "$data" "${oldids:+installed}"
-((cpu >= 2 && ram >= 2097152 && disk >= 8388608)) || { echo "Insufficient capacity for image build and service activation"; exit 1; }
 compose=(docker compose -p "$project" --project-directory "$root" --env-file "$root/.env" --profile production)
 services=(migrate api worker housekeeping engine redis proxy tunnel backup)
 declare -A targets=([migrate]=server [api]=server [worker]=server [housekeeping]=server [engine]=engine [redis]=redis-service [proxy]=proxy-service [tunnel]=tunnel-service [backup]=backup)
@@ -56,8 +55,8 @@ write_images() {
     done
 }
 write_images "$release" candidate > "$release/images.yml"
-candidate=("${compose[@]}" -f "$release/compose.yaml" -f "$release/images.yml")
-"${candidate[@]}" config --format json | python3 deploy/production_config.py "$release"
+candidate=("${compose[@]}" -f "$release/compose.yaml" -f "$release/compose.low-memory.yaml" -f "$release/images.yml")
+"${candidate[@]}" config --format json 2>/dev/null | python3 -m deploy.production_config "$release"
 active="$history/active.yml"
 previous_source="$root"
 if [[ -L $active ]]; then
@@ -69,9 +68,13 @@ fi
 if [[ -n $oldids ]]; then
     [[ $(wc -w <<< "$oldids") -eq ${#services[@]} ]]
     printf '%s\n' "$previous_source" > "$release/previous-source"
-    previous=("${compose[@]}" -f "$previous_source/compose.yaml" -f "$release/previous.yml")
+    previous=("${compose[@]}" -f "$previous_source/compose.yaml")
+    if [[ -f "$previous_source/compose.low-memory.yaml" ]]; then
+        previous+=(-f "$previous_source/compose.low-memory.yaml")
+    fi
+    previous+=(-f "$release/previous.yml")
     write_images "$previous_source" previous > "$release/previous.yml"
-    "${previous[@]}" config --format json | python3 deploy/production_config.py "$previous_source"
+    "${previous[@]}" config --format json 2>/dev/null | python3 -m deploy.production_config "$previous_source"
     for svc in "${services[@]}"; do
         id=$("${previous[@]}" ps -a -q "$svc")
         [[ -n $id && $(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id") == "$root" ]]
@@ -86,20 +89,23 @@ for mount in json.load(sys.stdin):
     done
     "${previous[@]}" exec -T api cat /srv/mrh/app/migrate.py | cmp -s - app/migrate.py || { echo "Migration change requires staged compatibility review"; exit 1; }
 fi
+bash deploy/import-images.sh
 for target in server engine backup redis-service proxy-service tunnel-service; do
-    tag="mrh-pdf-hub-$target:${release##*/}"
-    docker build --pull --target "$target" -t "$tag" .
-    trivy image --image-src docker --no-progress --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$tag"
+    docker tag "mrh-pdf-hub-$sha:$target" "mrh-pdf-hub-$target:${release##*/}"
 done
+python3 -m deploy.preflight
 # The scanned image sees only Project-2. prepare.sh creates missing directories
 # and rejects mismatched ownership instead of changing existing permissions.
 mkdir -p "$data"
 [[ $(realpath -e "$data") == "$data" ]]
-docker run -i --rm --read-only --network none --user 0:0 --cap-drop ALL \
+docker run -i --rm --memory 32m --memory-swap 32m --read-only --network none --user 0:0 --cap-drop ALL \
     --cap-add DAC_OVERRIDE --cap-add CHOWN --security-opt no-new-privileges \
     --mount "type=bind,src=$data,dst=$data" \
     "mrh-pdf-hub-server:${release##*/}" bash -s < deploy/prepare.sh
 current_main=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
 [[ $current_main == "$sha" ]] || { echo "Main changed during build"; exit 1; }
 unset GH_TOKEN
+check_stability() {
+    python3 -m deploy.memory_check "$@"
+}
 source "$release/deploy/activate.sh"
