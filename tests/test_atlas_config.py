@@ -86,3 +86,39 @@ def test_bootstrap_protects_existing_data():
     db.tools.count_documents.return_value = 0
     with pytest.raises(SystemExit, match="verified"):
         initialize(db, migrate, ["sample"])
+
+
+def test_production_uri_formats_and_tls():
+    from deploy.runtime import normalize, overrides
+
+    assert normalize("MONGO_URI", "MONGODB_URI=" + fixture_uri()) == fixture_uri()
+    raw = "mongodb+srv://qa:a@b:#?/x@fixture.mongodb.net/?retryWrites=true&w=majority"
+    clean = normalize("MONGO_URI", raw)
+    assert "a%40b%3A%23%3F%2Fx" in clean
+    assert normalize("MONGO_URI", clean) == clean
+    seed = "mongodb://qa:fixture@a.mongodb.net:27017,b.mongodb.net:27017/"
+    assert (
+        settings(normalize("MONGO_URI", seed + "?ssl=true&replicaSet=atlas-test"))[1]
+        == "mrh_pdf_hub"
+    )
+    for invalid in (
+        seed,
+        seed + "?ssl=false",
+        seed.replace("b.mongodb.net", "evil.example") + "?tls=true",
+        fixture_uri() + "?tlsInsecure=true",
+        fixture_uri() + "?tls=false",
+        "invalid-secret",
+    ):
+        with pytest.raises(SystemExit) as failure:
+            normalize("MONGO_URI", invalid)
+        assert "fixture" not in str(failure.value) and "invalid-secret" not in str(
+            failure.value
+        )
+    with pytest.raises(SystemExit, match="current GitHub"):
+        overrides(
+            {
+                "GITHUB_ACTIONS": "true",
+                "RUNNER_NAME": "Public-server-1",
+                "MONGO_URI": fixture_uri(),
+            }
+        )
