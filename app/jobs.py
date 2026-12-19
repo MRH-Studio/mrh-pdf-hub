@@ -14,7 +14,6 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as ParsedFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from .engine import AI, CHAIN, OVERLAYS
 from .identity import ip_id, principal, seal, user_required
 from .settings import Model
 from .store import (
@@ -30,6 +29,7 @@ from .store import (
     transaction,
     uid,
 )
+from .tool_types import AI, CHAIN, OVERLAYS
 
 router = APIRouter(prefix="/api")
 FINISHED = ("done", "failed", "cancelled")

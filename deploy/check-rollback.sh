@@ -4,7 +4,7 @@ set -euo pipefail
 script=$(realpath deploy/activate.sh)
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
-for scenario in update-failure bootstrap-failure snapshot-failure success; do
+for scenario in update-failure stability-failure bootstrap-failure snapshot-failure success; do
     release="$scratch/$scenario"
     mkdir -p "$release/deploy"
     touch "$release/images.yml" "$release/deploy/public_smoke.py"
@@ -15,11 +15,12 @@ for scenario in update-failure bootstrap-failure snapshot-failure success; do
     candidate_cmd() {
         echo "candidate:$1" >> "$release/trace"
         if [[ $scenario == snapshot-failure && $1 == run ]]; then return 1; fi
-        if [[ $scenario == *-failure && $1 == exec ]]; then return 1; fi
+        if [[ $scenario != stability-failure && $scenario == *-failure && $1 == exec ]]; then return 1; fi
         return 0
     }
     previous_cmd() { echo "previous:$1" >> "$release/trace"; }
-    export -f candidate_cmd previous_cmd
+    check_stability() { [[ $scenario != stability-failure || $1 == previous_cmd ]]; }
+    export -f candidate_cmd previous_cmd check_stability
     export script release active oldids sha scenario
     set +e
     bash -Eeuo pipefail -c 'candidate=(candidate_cmd); previous=(previous_cmd); source "$script"'

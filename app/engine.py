@@ -15,12 +15,12 @@ from pypdf import PdfReader, PdfWriter
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 
+from . import tool_types
+from .tool_types import OFFICE, OVERLAYS
+
+AI = tool_types.AI
+CHAIN = tool_types.CHAIN
 Image.MAX_IMAGE_PIXELS = 24_000_000
-OFFICE = {
-    "word-to-pdf": ("word/document.xml", ".docx"),
-    "excel-to-pdf": ("xl/workbook.xml", ".xlsx"),
-    "powerpoint-to-pdf": ("ppt/presentation.xml", ".pptx"),
-}
 IMAGES = {"jpg-to-pdf", "scan-to-pdf"}
 PAGE_TOOLS = {
     "split-pdf",
@@ -29,7 +29,6 @@ PAGE_TOOLS = {
     "organize-pdf",
     "rotate-pdf",
 }
-OVERLAYS = {"edit-pdf", "add-watermark", "page-numbers", "sign-pdf"}
 OCR = {
     "ocr-pdf",
     "scan-to-pdf",
@@ -37,27 +36,6 @@ OCR = {
     "pdf-to-word-ocr",
     "pdf-to-excel-ocr",
     "pdf-to-powerpoint-ocr",
-}
-CHAIN = {
-    "merge-pdf",
-    "compress-pdf",
-    "remove-pages",
-    "extract-pages",
-    "organize-pdf",
-    "rotate-pdf",
-    "add-watermark",
-    "page-numbers",
-    "protect-pdf",
-    "crop-pdf",
-    "repair-pdf",
-}
-AI = {
-    "ai-pdf-summarizer",
-    "ai-pdf-translator",
-    "ai-chat-with-pdf",
-    "ai-data-extraction",
-    "ai-smart-split",
-    "ai-smart-redaction",
 }
 
 
@@ -290,7 +268,7 @@ def overlay(tool, files, opts, folder):
             ):
                 if opts["mode"] == "drawing":
                     points = opts.get("points", [])
-                    need(2 <= len(points) <= 1000, "Provide 2–1000 drawing points.")
+                    need(2 <= len(points) <= 1000, "Provide 2Ã¢â‚¬â€œ1000 drawing points.")
                     path = c.beginPath()
                     path.moveTo(*map(float, points[0]))
                     for point in points[1:]:

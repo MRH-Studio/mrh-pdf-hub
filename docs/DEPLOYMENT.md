@@ -17,12 +17,16 @@ docker compose version
 docker compose ls
 ```
 
-Budget VPS memory for Redis and native document processing. Allow Atlas DNS SRV/TXT resolution and outbound TLS traffic from the service host to the Atlas deployment. Use fixed, allowlisted egress or a supported private endpoint. Keep the PDF engine network disabled.
+Production and the disposable Linux stack use `compose.low-memory.yaml` over the base Compose file. The scheduler and engine each allow one document job. The API uses one process. A 96 MiB scratch filesystem, capped native threads and one collection at a time for database tools bound conversion and backup pressure. Large documents can reach the engine limit. Keep the isolated engine and OOM checks enabled.
+
+The preflight budgets the engine's full 320 MiB plus the other concurrent services' 352 MiB reservations and 96 MiB host headroom. It requires 768 MiB of available physical RAM if swap covers the bounded bursts, or the sum of runtime hard caps plus host headroom otherwise. It excludes the one-shot migration from steady state. High memory pressure (10-second Linux PSI at least 5% some or 1% full) blocks admission. For a read-only check run `python3 -m deploy.preflight` from the checked-out release as the deployment account. It reports missing setting names and the measured physical shortfall. After addressing a blocker rerun Deploy on main.
+
+ Allow Atlas DNS SRV/TXT resolution and outbound TLS traffic from the service host to the Atlas deployment. Use fixed, allowlisted egress or a supported private endpoint. Keep the PDF engine network disabled.
 
 ## Initialize
 
 1. Install current Docker Engine with Compose v2 and BuildKit support for checksum-verified remote assets. Use the deployment account for source and restrict the environment file to the owner.
-2. For a manual installation run `python3 deploy/init_env.py` once from the source checkout. For an empty automatic installation, the first Deploy run creates the dedicated application folder and private environment file. It creates `.env` with a random Redis password and a Fernet key and refuses to replace an existing file. Keep a private recovery copy of these values.
+2. For a manual installation run `python3 deploy/init_env.py` once from the source checkout. Prepare the private file before starting Deploy on an empty host. It creates `.env` with a random Redis password and a Fernet key and refuses to replace an existing file. Keep a private recovery copy of these values.
 3. Set the values below in `.env`. Use the exact HTTPS origin with no trailing path. Never commit the file.
 4. Deploy runs the storage preparation inside the scanned server container. For a manual installation run `sudo bash deploy/prepare.sh`. It initializes only the Project-2 tree. Existing directories with different ownership require review. The application and engine run as UID/GID 10001. Redis uses its image service account. Confirm image UIDs before switching images.
 5. Validate `docker compose config --quiet`. Rendering the whole effective configuration can expose secrets in terminal logs.

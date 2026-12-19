@@ -1,0 +1,68 @@
+# Single-job Linux deployment. memswap_limit includes resident memory.
+x-python: &python
+  MALLOC_ARENA_MAX: "2"
+  OPENBLAS_NUM_THREADS: "1"
+  OMP_THREAD_LIMIT: "1"
+  OMP_NUM_THREADS: "1"
+  MRH_WORKER_SLOTS: "1"
+  MRH_LOW_MEMORY: "1"
+x-worker: &worker
+  mem_reservation: 64m
+  mem_limit: 96m
+  memswap_limit: 144m
+  cpus: 0.35
+  environment: *python
+services:
+  migrate:
+    <<: *worker
+  worker:
+    <<: *worker
+  housekeeping:
+    <<: *worker
+    cpus: 0.2
+  api:
+    mem_reservation: 80m
+    mem_limit: 144m
+    memswap_limit: 192m
+    environment: *python
+    cpus: 0.6
+    command: [uvicorn, app.main:app, --host, "0.0.0.0", --port, "8000", --workers, "1", --limit-concurrency, "12", --no-access-log, --no-proxy-headers]
+  engine:
+    mem_reservation: 240m
+    mem_limit: 320m
+    memswap_limit: 512m
+    cpus: 0.85
+    environment:
+      <<: *python
+      MAX_CONCURRENCY: "1"
+      SAL_DISABLE_OPENCL: "1"
+    tmpfs: !override
+      - "/tmp:size=96m,mode=1777"
+  backup:
+    mem_reservation: 64m
+    mem_limit: 112m
+    memswap_limit: 176m
+    cpus: 0.3
+    environment:
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 40MiB
+      MRH_LOW_MEMORY: "1"
+  redis:
+    mem_reservation: 16m
+    mem_limit: 32m
+    memswap_limit: 32m
+    cpus: 0.2
+    command: ["sh","-c","exec redis-server --appendonly yes --maxmemory 12mb --maxmemory-policy noeviction --requirepass \"$$REDIS_PASSWORD\""]
+  proxy:
+    mem_reservation: 16m
+    mem_limit: 24m
+    memswap_limit: 24m
+    cpus: 0.2
+  tunnel:
+    mem_reservation: 48m
+    mem_limit: 64m
+    memswap_limit: 96m
+    cpus: 0.3
+    environment:
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 36MiB

@@ -19,13 +19,13 @@ from pymongo.errors import PyMongoError
 from redis.exceptions import RedisError
 
 from .capacity import worker_slots
-from .engine import AI
 from .events import event
 from .identity import unseal
 from .inference import document_answer
 from .jobs import entitlement, finish, manifest
 from .office import office_template
 from .store import config, db, now, private_path, queue, transaction
+from .tool_types import AI, OFFICE
 
 
 def dispatch(payload):
@@ -255,7 +255,6 @@ def main():
     role = "housekeeping" if os.getenv("WORKER_TYPE") == "housekeeping" else "worker"
     event(role, "Starting")
     slots = worker_slots()
-    from .engine import OFFICE
 
     with (
         ExitStack() as resources,
@@ -264,7 +263,7 @@ def main():
     ):
         warm = (
             initializer.submit(resources.enter_context, office_template())
-            if role == "worker"
+            if role == "worker" and not os.getenv("ENGINE_SOCKET")
             else None
         )
         active = {}
