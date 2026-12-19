@@ -35,25 +35,25 @@ RUN go get golang.org/x/net@v0.64.0 && go mod verify && mkdir -p /tools/licenses
     for tool in mongodump mongorestore; do \
         go build -trimpath -tags gssapi,failpoints -ldflags="-s -w -X main.VersionStr=100.20.1+mrh.2 -X main.GitCommit=99fd6bc7140e31e0287a9b4ef7e03194d834c7f0" -o "/tools/$tool" "./$tool/main" || exit 1; \
     done && find . -maxdepth 1 -type f \( -iname 'license*' -o -iname '*notice*' \) -exec cp {} /tools/licenses/ \;
-FROM python-builder AS backup-deps
-RUN pip install --no-cache-dir "$(grep '^pymongo==' requirements.txt)"
-FROM python-runtime AS backup
-RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 && rm -rf /var/lib/apt/lists/*
-COPY --from=backup-deps /opt/venv /opt/venv
-COPY app/__init__.py app/atlas.py app/atlas_archive.py app/
+# Keep Redis 7.4 compatible with the existing append-only store.
+FROM redis:7.4-bookworm AS redis-binaries
+FROM engine AS runtime
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 nginx-light wget && rm -rf /var/lib/apt/lists/* \
+    && ln -sf /dev/stderr /var/log/nginx/error.log
+COPY --from=redis-binaries /usr/local/bin/redis-server /usr/local/bin/redis-cli /usr/local/bin/
 COPY --from=database-tools /tools/mongodump /tools/mongorestore /usr/local/bin/
 COPY --from=database-tools /tools/licenses /usr/local/share/doc/mongodb-database-tools
-RUN mongodump --version && mongorestore --version
+COPY deploy/nginx-runtime.conf /etc/nginx/nginx.conf
+COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+RUN chmod 644 /etc/nginx/nginx.conf /etc/nginx/conf.d/default.conf && redis-server --version && redis-cli --version && mongodump --version && mongorestore --version
 USER 10001:10001
-FROM redis:7.4-alpine AS redis-service
-RUN apk --no-cache upgrade
-FROM nginx:stable-alpine AS proxy-service
-RUN apk --no-cache upgrade
-FROM engine AS engine-test
+CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--no-access-log","--no-proxy-headers"]
+FROM runtime AS engine-test
 USER root
 COPY requirements-dev.txt .
 RUN pip install "$(grep '^pytest==' requirements-dev.txt)"
 COPY tests tests
 USER 10001:10001
-FROM base AS server
-CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--no-access-log","--no-proxy-headers"]
+# Default local build is the same runtime as the release.
+FROM runtime AS server

@@ -46,6 +46,19 @@ jobs:
           else:
               raise RuntimeError("Incomplete private configuration passed preflight")
           PY
+      - name: Validate offline release configuration
+        env:
+          MONGO_URI: mongodb+srv://fixture:fixture@config.mongodb.net/mrh_ci
+        run: |
+          set -euo pipefail
+          source deploy/image-overrides.sh
+          write_images "$GITHUB_SHA" > images.yml
+          docker compose -f compose.yaml -f compose.low-memory.yaml -f compose.compact.yaml -f compose.production.yaml -f images.yml config --format json | python -c '
+          import json,sys
+          services = json.load(sys.stdin)["services"]
+          assert len(services) == 6 and len({s["image"] for s in services.values()}) == 1
+          assert all(service.get("pull_policy") == "never" and not service.get("build") for service in services.values())
+          '
       - name: Build and inspect local images
         id: images
         run: bash deploy/images.sh build
@@ -61,9 +74,9 @@ jobs:
             python -c "from xml.etree.ElementTree import parse; s=parse(\"/tmp/native.xml\").find(\"testsuite\"); assert int(s.get(\"skipped\")) == 0"
           '
       - name: Verify host port and Docker DNS recovery
-        env: {MRH_PROXY_IMAGE: "mrh-pdf-hub-${{ github.sha }}:proxy-service"}
+        env: {MRH_PROXY_IMAGE: "mrh-pdf-hub:${{ github.sha }}"}
         run: bash deploy/check-proxy.sh
-      - name: Scan application and infrastructure images
+      - name: Scan combined release image
         if: ${{ !cancelled() && steps.images.outcome == 'success' }}
         run: bash deploy/images.sh scan
       - name: Check private deployment archive round trip

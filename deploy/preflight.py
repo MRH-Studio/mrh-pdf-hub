@@ -238,7 +238,7 @@ def initialize(env):
         "ADMIN_EMAILS",
         "-e",
         "MALLOC_ARENA_MAX=2",
-        "mrh-pdf-hub-" + sha + ":server",
+        "mrh-pdf-hub:" + sha,
         "python",
         "-m",
         "app.bootstrap",

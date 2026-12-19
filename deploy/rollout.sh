@@ -24,7 +24,13 @@ docker version >/dev/null
 docker compose version
 test "$(uname -m)" = x86_64
 python3 -m deploy.preflight --stage
+# Keep the active and previous good revisions, including across failed attempts.
+cleanup_images() {
+    python3 -m deploy.image_cleanup "$history" || echo "::warning::Unused PDF Hub tag cleanup deferred"
+}
+trap cleanup_images EXIT
 bash deploy/import-images.sh
+[[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "mrh-pdf-hub:$sha") == "$sha" ]]
 current_main=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
 [[ $current_main == "$sha" ]] || { echo "Main changed before Atlas initialization"; exit 1; }
 python3 -m deploy.preflight --initialize
@@ -44,21 +50,9 @@ for net in private ingress outbound; do
 done
 python3 deploy/init_env.py --production "$root" "$data" "${oldids:+installed}"
 compose=(docker compose -p "$project" --project-directory "$root" --env-file "$root/.env" --profile production)
-services=(migrate api engine redis proxy backup)
-declare -A targets=([migrate]=server [api]=server [engine]=engine [redis]=redis-service [proxy]=proxy-service [backup]=backup)
-write_images() {
-    local source=$1 mode=$2 svc image
-    echo 'services:'
-    for svc in "${services[@]}"; do
-        if [[ $mode == candidate ]]; then image="mrh-pdf-hub-${targets[$svc]}:${release##*/}"
-        else image="mrh-pdf-hub-previous-$svc:${release##*/}"; fi
-        printf '  %s:\n    image: %s\n' "$svc" "$image"
-        if [[ $svc == proxy ]]; then
-            printf '    volumes:\n      - %s/deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro\n' "$source"
-        fi
-    done
-}
-write_images "$release" candidate > "$release/images.yml"
+source "$release/deploy/image-overrides.sh"
+printf '%s\n' "$sha" > "$release/revision"
+write_images "$sha" > "$release/images.yml"
 candidate=("${compose[@]}" -f "$release/compose.yaml" -f "$release/compose.low-memory.yaml" -f "$release/compose.compact.yaml" -f "$release/compose.production.yaml" -f "$release/images.yml")
 "${candidate[@]}" config --format json 2>/dev/null | python3 -m deploy.production_config "$release"
 active="$history/active.yml"
@@ -77,7 +71,9 @@ if [[ -n $oldids ]]; then
         previous+=(-f "$previous_source/compose.low-memory.yaml")
     fi
     previous+=(-f "$previous_source/compose.compact.yaml" -f "$previous_source/compose.production.yaml" -f "$release/previous.yml")
-    write_images "$previous_source" previous > "$release/previous.yml"
+    previous_sha=$(cat "$previous_source/revision")
+    write_images "$previous_sha" > "$release/previous.yml"
+    previous_image=$(docker image inspect --format '{{.Id}}' "mrh-pdf-hub:$previous_sha")
     "${previous[@]}" config --format json 2>/dev/null | python3 -m deploy.production_config "$previous_source"
     for svc in "${services[@]}"; do
         id=$("${previous[@]}" ps -a -q "$svc")
@@ -89,13 +85,10 @@ for mount in json.load(sys.stdin):
     src = Path(mount["Source"])
     if mount["Type"] != "bind" or not ((data in src.parents and ".." not in src.parts) or (src == proxy and not mount["RW"])):
         sys.exit("Unexpected existing project mount")' "$data" "$previous_source/deploy/nginx.conf"
-        docker tag "$(docker inspect -f '{{.Image}}' "$id")" "mrh-pdf-hub-previous-$svc:${release##*/}"
+        [[ $(docker inspect -f '{{.Image}}' "$id") == "$previous_image" ]]
     done
     "${previous[@]}" exec -T api cat /srv/mrh/app/migrate.py | cmp -s - app/migrate.py || { echo "Migration change requires staged compatibility review"; exit 1; }
 fi
-for target in server engine backup redis-service proxy-service; do
-    docker tag "mrh-pdf-hub-$sha:$target" "mrh-pdf-hub-$target:${release##*/}"
-done
 # The scanned image sees only Project-2. prepare.sh creates missing directories
 # and rejects mismatched ownership instead of changing existing permissions.
 mkdir -p "$data"
@@ -103,7 +96,7 @@ mkdir -p "$data"
 docker run -i --rm --memory 32m --memory-swap 32m --read-only --network none --user 0:0 --cap-drop ALL \
     --cap-add DAC_OVERRIDE --cap-add CHOWN --security-opt no-new-privileges \
     --mount "type=bind,src=$data,dst=$data" \
-    "mrh-pdf-hub-server:${release##*/}" bash -s < deploy/prepare.sh
+    "mrh-pdf-hub:$sha" bash -s < deploy/prepare.sh
 current_main=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
 [[ $current_main == "$sha" ]] || { echo "Main changed during build"; exit 1; }
 unset GH_TOKEN
