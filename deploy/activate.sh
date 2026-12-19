@@ -19,7 +19,7 @@ recover() {
 }
 trap recover ERR INT TERM HUP
 if [[ -n $oldids ]]; then
-    "${previous[@]}" stop proxy api worker housekeeping backup
+    "${previous[@]}" stop proxy api backup
 fi
 # Run the scoped, checksum-verified snapshot before migration. A unique subdirectory
 # preserves all earlier deployment archives and scheduled backups.

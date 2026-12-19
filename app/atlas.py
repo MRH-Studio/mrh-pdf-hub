@@ -47,7 +47,7 @@ def connect(uri):
             connect=False,
             tls=True,
             tz_aware=True,
-            maxPoolSize=25,
+            maxPoolSize=8 if os.getenv("MRH_COMPACT") == "1" else 25,
             waitQueueTimeoutMS=5000,
             serverSelectionTimeoutMS=8000,
             connectTimeoutMS=5000,

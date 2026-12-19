@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import socket
+import threading
 from datetime import timedelta
 
 from argon2 import PasswordHasher
@@ -21,7 +22,16 @@ from .store import ORIGIN, audit, check, db, digest, now, transaction, uid
 
 router = APIRouter(prefix="/api")
 hasher = PasswordHasher()
-DUMMY = hasher.hash(secrets.token_urlsafe(32))
+# Serialize the memory-hard operations on the small host without changing Argon2 parameters.
+hash_lock = threading.Lock()
+
+
+def hash_password(password):
+    with hash_lock:
+        return hasher.hash(password)
+
+
+DUMMY = hash_password(secrets.token_urlsafe(32))
 COOKIE = "mrh_session"
 
 
@@ -206,7 +216,8 @@ class Change(Model):
 
 def password_ok(hash_value, value):
     try:
-        return hasher.verify(hash_value, value)
+        with hash_lock:
+            return hasher.verify(hash_value, value)
     except VerificationError:
         return False
 
@@ -232,7 +243,7 @@ def signup(data: Register, request: Request):
         "_id": uid(),
         "name": data.name.strip(),
         "email": email,
-        "hash": hasher.hash(data.password),
+        "hash": hash_password(data.password),
         "verified": False,
         "blocked": False,
         "created": now(),
@@ -360,7 +371,7 @@ def reset(data: Reset, request: Request):
     ip = ip_id(request)
     limit("reset:" + ip, 15, 3600)
     check(data.password == data.confirm, "Passwords must match.")
-    hashed = hasher.hash(data.password)
+    hashed = hash_password(data.password)
 
     def apply(s):
         token = db.tokens.find_one_and_delete(
@@ -395,7 +406,7 @@ def change_password(data: Change, request: Request):
         data.password == data.confirm and password_ok(user["hash"], data.current),
         "Check the current password and new password confirmation.",
     )
-    hashed = hasher.hash(data.password)
+    hashed = hash_password(data.password)
 
     def change(s):
         result = db.users.update_one(

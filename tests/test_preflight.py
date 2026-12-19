@@ -12,11 +12,11 @@ from deploy.production_config import SERVICES, validate
 
 def services():
     reservations = {
-        "engine": (240, 320, 512),
-        "api": (80, 144, 192),
-        "redis": (16, 32, 32),
-        "backup": (64, 112, 176),
-        "proxy": (16, 24, 24),
+        "engine": (16, 56, 512),
+        "api": (64, 88, 256),
+        "redis": (8, 16, 32),
+        "backup": (16, 24, 176),
+        "proxy": (6, 12, 24),
     }
     output = {}
     for name in SERVICES:
@@ -42,9 +42,9 @@ def services():
 def test_swap_cannot_replace_working_ram():
     host = {"MemAvailable": 231, "MemTotal": 952, "SwapFree": 18227, "SwapTotal": 19456}
     assert preflight.capacity_errors(services(), host, {}) == [
-        "Physical RAM shortfall: 489 MiB"
+        "Physical RAM shortfall: 45 MiB"
     ]
-    host["MemAvailable"] = 720
+    host["MemAvailable"] = 276
     assert not preflight.capacity_errors(services(), host, {})
     assert preflight.capacity_errors(services(), host, {"full": 2})
     host["SwapFree"] = 0
@@ -68,7 +68,7 @@ def test_configuration_reports_names_only(monkeypatch, tmp_path):
 
     def compose(command, **options):
         assert "MONGO_URI" not in options["env"]
-        assert "${MONGO_URI:-${MRH_DEPLOY_MONGO_URI:-}}" in options["input"]
+        assert "${MONGO_URI:-}" in options["input"]
         return subprocess.CompletedProcess(command, 0, json.dumps(config))
 
     monkeypatch.setattr(subprocess, "run", compose)
@@ -155,3 +155,46 @@ def test_https_origin_allows_root_and_redacts_invalid_input():
         with pytest.raises(ValueError, match="PUBLIC_ORIGIN") as error:
             validate_https("PUBLIC_ORIGIN", value)
         assert "pdf.example" not in str(error.value)
+
+
+def test_deploy_inputs(monkeypatch, capsys):
+    from deploy.runtime import overrides, verify_render, verify_target
+
+    values = {
+        "MRH_DEPLOY_MONGO_URI": ' MONGO_URI="mongodb+srv://fixture:fixture@cluster.mongodb.net/?appName=Example" ',
+        "MRH_DEPLOY_PUBLIC_ORIGIN": "https://Pdf.example/",
+        "MRH_DEPLOY_ADMIN_EMAILS": "owner@example.invalid",
+        "MRH_DEPLOY_SMTP_PASSWORD": "secret$fixture",
+        "MONGO_URI": "wrong",
+    }
+    selected = overrides(values)
+    assert selected["PUBLIC_ORIGIN"] == "https://pdf.example"
+    assert selected["MONGO_URI"].startswith("mongodb+srv://")
+    assert selected["SMTP_PASSWORD"] == "secret$fixture"
+    verify_target(selected)
+    cfg = {"services": services()}
+    for name in ("api", "migrate", "backup"):
+        cfg["services"][name]["environment"].update(selected)
+    verify_render(cfg, selected)
+    cfg["services"]["api"]["environment"]["MONGO_URI"] = "wrong"
+    with pytest.raises(SystemExit, match="Compose changed MONGO_URI"):
+        verify_render(cfg, selected)
+    assert "fixture" not in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        verify_target(
+            dict(selected, MONGO_URI=selected["MONGO_URI"].replace("/?", "/mrh_ci?"))
+        )
+
+
+def test_compact_capacity_recovers_only_after_two_safe_samples(monkeypatch):
+    host = {"MemAvailable": 296, "MemTotal": 952, "SwapFree": 19141, "SwapTotal": 20479}
+    assert preflight.budget(services())[0] == 276
+    assert not preflight.capacity_errors(services(), host, {})
+    assert preflight.capacity_errors(services(), host, {"some": 5}, stage=True)
+    monkeypatch.setattr(preflight.time, "sleep", lambda _n: None)
+    samples = iter([2, 0, 1, 0, 0])
+    monkeypatch.setattr(
+        preflight, "read_memory", lambda: (host, {"full": next(samples)})
+    )
+    assert preflight.admit(services(), attempts=3)
+    assert not preflight.admit(services(), attempts=2)

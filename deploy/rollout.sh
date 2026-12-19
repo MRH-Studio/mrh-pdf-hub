@@ -18,12 +18,16 @@ release=$(mktemp -d "$history/${sha:0:12}.XXXXXXXX")
 git archive "$sha" | tar -x -C "$release"
 cd "$release"
 # The runner service environment must never override the VPS configuration.
-unset PUBLIC_ORIGIN DATA_KEY REDIS_PASSWORD MONGO_URI OWNER_EMAIL SMTP_USER SMTP_PASSWORD
-unset NVIDIA_API_KEY NVIDIA_BASE_URL ADMIN_EMAILS
+unset DATA_KEY REDIS_PASSWORD NVIDIA_BASE_URL
 unset TRUST_TUNNEL_CLIENT_IP COMPOSE_PROFILES COMPOSE_FILE COMPOSE_ENV_FILES
 docker version >/dev/null
 docker compose version
 test "$(uname -m)" = x86_64
+python3 -m deploy.preflight --stage
+bash deploy/import-images.sh
+current_main=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
+[[ $current_main == "$sha" ]] || { echo "Main changed before Atlas initialization"; exit 1; }
+python3 -m deploy.preflight --initialize
 python3 -m deploy.preflight
 for kind in container network volume; do
     count=$(docker "$kind" ls -q | wc -l)
@@ -40,8 +44,8 @@ for net in private ingress outbound; do
 done
 python3 deploy/init_env.py --production "$root" "$data" "${oldids:+installed}"
 compose=(docker compose -p "$project" --project-directory "$root" --env-file "$root/.env" --profile production)
-services=(migrate api worker housekeeping engine redis proxy backup)
-declare -A targets=([migrate]=server [api]=server [worker]=server [housekeeping]=server [engine]=engine [redis]=redis-service [proxy]=proxy-service [backup]=backup)
+services=(migrate api engine redis proxy backup)
+declare -A targets=([migrate]=server [api]=server [engine]=engine [redis]=redis-service [proxy]=proxy-service [backup]=backup)
 write_images() {
     local source=$1 mode=$2 svc image
     echo 'services:'
@@ -55,7 +59,7 @@ write_images() {
     done
 }
 write_images "$release" candidate > "$release/images.yml"
-candidate=("${compose[@]}" -f "$release/compose.yaml" -f "$release/compose.low-memory.yaml" -f "$release/compose.production.yaml" -f "$release/images.yml")
+candidate=("${compose[@]}" -f "$release/compose.yaml" -f "$release/compose.low-memory.yaml" -f "$release/compose.compact.yaml" -f "$release/compose.production.yaml" -f "$release/images.yml")
 "${candidate[@]}" config --format json 2>/dev/null | python3 -m deploy.production_config "$release"
 active="$history/active.yml"
 previous_source="$root"
@@ -72,7 +76,7 @@ if [[ -n $oldids ]]; then
     if [[ -f "$previous_source/compose.low-memory.yaml" ]]; then
         previous+=(-f "$previous_source/compose.low-memory.yaml")
     fi
-    previous+=(-f "$previous_source/compose.production.yaml" -f "$release/previous.yml")
+    previous+=(-f "$previous_source/compose.compact.yaml" -f "$previous_source/compose.production.yaml" -f "$release/previous.yml")
     write_images "$previous_source" previous > "$release/previous.yml"
     "${previous[@]}" config --format json 2>/dev/null | python3 -m deploy.production_config "$previous_source"
     for svc in "${services[@]}"; do
@@ -89,11 +93,9 @@ for mount in json.load(sys.stdin):
     done
     "${previous[@]}" exec -T api cat /srv/mrh/app/migrate.py | cmp -s - app/migrate.py || { echo "Migration change requires staged compatibility review"; exit 1; }
 fi
-bash deploy/import-images.sh
 for target in server engine backup redis-service proxy-service; do
     docker tag "mrh-pdf-hub-$sha:$target" "mrh-pdf-hub-$target:${release##*/}"
 done
-python3 -m deploy.preflight
 # The scanned image sees only Project-2. prepare.sh creates missing directories
 # and rejects mismatched ownership instead of changing existing permissions.
 mkdir -p "$data"

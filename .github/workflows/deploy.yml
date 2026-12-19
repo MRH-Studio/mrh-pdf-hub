@@ -24,7 +24,7 @@ jobs:
     runs-on: self-hosted
     environment: production
     permissions: {contents: read}
-    timeout-minutes: 5
+    timeout-minutes: 9
     steps:
       - name: Verify the assigned VPS runner
         shell: bash
@@ -40,7 +40,7 @@ jobs:
           MRH_DEPLOY_SMTP_USER: ${{ secrets.SMTP_USER }}
           MRH_DEPLOY_SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           MRH_DEPLOY_NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-        run: python3 -m deploy.preflight
+        run: python3 -m deploy.preflight --stage
   package:
     needs: preflight
     runs-on: ubuntu-24.04
@@ -91,4 +91,4 @@ jobs:
           MRH_DEPLOY_NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           BUNDLE_ID: ${{ needs.package.outputs.artifact }}
           BUNDLE_SHA256: ${{ needs.package.outputs.digest }}
-        run: bash deploy/rollout.sh "$GITHUB_SHA"
+        run: python3 -m deploy.runtime "$GITHUB_SHA"

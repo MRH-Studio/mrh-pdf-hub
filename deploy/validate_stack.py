@@ -101,7 +101,7 @@ def main():
             )
 
         production = subprocess.run(
-            [*command[:-2], "-f", str(ROOT / "compose.production.yaml"), "--profile", "production", "config", "--format", "json"],
+            [*command[:-2], "-f", str(ROOT / "compose.compact.yaml"), "-f", str(ROOT / "compose.production.yaml"), "--profile", "production", "config", "--format", "json"],
             env=env, check=True, text=True, capture_output=True,
         )
         from deploy.production_config import validate_ports
@@ -281,6 +281,19 @@ def main():
                     raise AssertionError("A second guest downloaded a private result")
             except urllib.error.HTTPError as denied:
                 assert denied.code == 404
+            # Repeat the public job with the production worker topology and hard caps.
+            invoke("stop", "worker", "housekeeping")
+            command.extend(["-f", str(ROOT / "compose.compact.yaml")])
+            invoke("up", "--no-build", "--wait", "--wait-timeout", "300")
+            origin = proxy_origin()
+            wait_ready()
+            assert original == get(path + "/download")
+            from deploy.public_smoke import verify_pdf
+
+            result_id = verify_pdf(origin)
+            assert database.jobs.find_one({"_id": result_id})["state"] == "done"
+            sample(invoke, compact=True)
+            print("Compact deployment verified through the loopback proxy.", flush=True)
             print(
                 "Redis, isolated worker, persistence after recreation, backup and isolated restore passed."
             )
@@ -296,7 +309,7 @@ def main():
                 print(safe, file=sys.stderr)
             raise
         finally:
-            invoke("down")
+            invoke("--profile", "dedicated", "down")
 
 
 if __name__ == "__main__":

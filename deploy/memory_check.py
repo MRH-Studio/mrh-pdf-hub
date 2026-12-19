@@ -37,8 +37,10 @@ def memory_usage(membership, root=Path("/sys/fs/cgroup")):
     raise RuntimeError("Missing container memory controller")
 
 
-def sample(invoke, require_ready=True):
+def sample(invoke, require_ready=True, compact=False):
     expected = {"api", "worker", "housekeeping", "backup", "redis", "proxy", "engine"}
+    if compact:
+        expected -= {"worker", "housekeeping"}
     ids = invoke("ps", "-q", *sorted(expected), capture=True).stdout.split()
     if len(ids) != len(expected):
         raise RuntimeError("Missing PDF Hub runtime container")
@@ -75,10 +77,15 @@ def main():
             [*sys.argv[1:], *parts], check=True, capture_output=capture, text=True
         )
 
-    baseline = sample(invoke)
+    baseline = sample(invoke, compact=True)
     for _ in range(3):
         time.sleep(20)
-        if sample(invoke) != baseline:
+        from deploy.preflight import pressure_high, read_memory
+
+        memory, pressure = read_memory()
+        if memory["MemAvailable"] < 64 or pressure_high(pressure):
+            raise RuntimeError("Insufficient host headroom or high memory pressure during activation")
+        if sample(invoke, compact=True) != baseline:
             raise RuntimeError("PDF Hub containers changed during stability check")
         invoke(
             "exec",

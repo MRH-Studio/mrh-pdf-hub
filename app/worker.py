@@ -248,11 +248,11 @@ def queue_cycle(weights):
     )
 
 
-def main():
+def main(role=None, stop=None):
     from .settings import QueueWeights
 
     sequence = queue_cycle(QueueWeights().model_dump())
-    role = "housekeeping" if os.getenv("WORKER_TYPE") == "housekeeping" else "worker"
+    role = role or ("housekeeping" if os.getenv("WORKER_TYPE") == "housekeeping" else "worker")
     event(role, "Starting")
     slots = worker_slots()
 
@@ -271,6 +271,8 @@ def main():
         maintenance_at = 0.0
         stop_file = os.getenv("MRH_WORKER_STOP_FILE")
         while not stop_file or not Path(stop_file).exists():
+            if stop is not None and stop.is_set():
+                break
             try:
                 current = time.monotonic()
                 if current >= maintenance_at:
@@ -290,7 +292,8 @@ def main():
                             config().get("queue_weights", {})
                         ).model_dump()
                     )
-                    cleanup()
+                    if stop is None or role == "housekeeping":
+                        cleanup()
                     maintenance_at = current + 10
                 if role == "housekeeping":
                     deliver()
@@ -347,7 +350,7 @@ def main():
                         )
                         break
                 else:
-                    time.sleep(0.2)
+                    time.sleep(1 if stop is not None else 0.2)
             except (PyMongoError, OSError, ValueError, RuntimeError) as exc:
                 event(role, "Worker cycle error")
                 print("Worker cycle failed:", type(exc).__name__, flush=True)

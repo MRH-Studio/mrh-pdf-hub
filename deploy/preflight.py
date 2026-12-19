@@ -6,21 +6,21 @@ import re
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from deploy.production_config import validate
+from deploy.runtime import KEYS, overrides, verify_render, verify_target
 
 ROOT = Path("/home/mrh123/apps/mrh-pdf-hub")
 SOURCE = Path(__file__).resolve().parents[1]
 MIB = 1024 * 1024
-HOST_RESERVE = 96
+HOST_RESERVE = 80
 
 
 def budget(services):
-    # Migrations complete before the application starts. Budget the entire engine
-    # limit plus the working sets of all other concurrent services, including backup.
+    # Use the full resident cgroup limits. The migration runs before the API.
     active = {k: v for k, v in services.items() if k != "migrate"}
-    resident = 0
     hard = 0
     spill = 0
     for name, service in active.items():
@@ -29,10 +29,14 @@ def budget(services):
         combined = int(service["memswap_limit"])
         if not 0 < reserved <= limit <= combined:
             raise ValueError("Invalid memory limits for " + name)
-        resident += limit if name == "engine" else reserved
         hard += limit
         spill += combined - limit
-    return resident // MIB + HOST_RESERVE, hard // MIB + HOST_RESERVE, spill // MIB
+    # Redis and engine can already be running during the one-shot migration.
+    startup = sum(int(services[k]["mem_limit"]) for k in ("migrate", "engine", "redis"))
+    spill += int(services["migrate"]["memswap_limit"]) - int(
+        services["migrate"]["mem_limit"]
+    )
+    return max(hard, startup) // MIB + HOST_RESERVE, spill // MIB
 
 
 def read_memory():
@@ -50,10 +54,15 @@ def read_memory():
     return values, stalls
 
 
-def capacity_errors(services, memory, stalls):
-    minimum, full, spill = budget(services)
-    # Swap is burst insurance only. A swap-poor machine must fit the hard caps.
-    required = minimum if memory["SwapFree"] >= spill + full - minimum else full
+def pressure_high(stalls):
+    return stalls.get("some", 0) >= 5 or stalls.get("full", 0) >= 1
+
+
+def capacity_errors(services, memory, stalls, stage=False):
+    required, spill = budget(services)
+    if stage:
+        # Import and the standalone, capped database task run without the stack.
+        required, spill = HOST_RESERVE + 112, 64
     available = memory["MemAvailable"]
     print(
         f"RAM available {available}/{memory['MemTotal']} MiB, required {required} MiB "
@@ -62,9 +71,28 @@ def capacity_errors(services, memory, stalls):
     errors = []
     if available < required:
         errors.append(f"Physical RAM shortfall: {required - available} MiB")
-    if stalls.get("some", 0) >= 5 or stalls.get("full", 0) >= 1:
+    if memory["SwapFree"] < spill + 256:
+        errors.append("Insufficient free swap for bounded bursts and host headroom")
+    if pressure_high(stalls):
         errors.append("Host under memory pressure (10-second PSI threshold exceeded)")
     return errors
+
+
+def admit(services, stage=False, attempts=30):
+    # Runner startup and image extraction can cause a short PSI spike. Require
+    # two consecutive healthy samples and never admit sustained pressure.
+    good = 0
+    for i in range(attempts):
+        memory, stalls = read_memory()
+        errors = capacity_errors(services, memory, stalls, stage)
+        if i == 0 or i == attempts - 1:
+            print("Memory PSI avg10:", stalls, flush=True)
+        good = 0 if errors else good + 1
+        if good >= 2:
+            return []
+        if i + 1 < attempts:
+            time.sleep(10)
+    return errors or ["Host capacity has not stabilized"]
 
 
 def render(env_file):
@@ -76,9 +104,10 @@ def render(env_file):
     clean = {
         k: v
         for k, v in os.environ.items()
-        if (k not in keys or k.startswith("MRH_DEPLOY_"))
-        and not k.startswith("COMPOSE_")
+        if k not in keys and not k.startswith(("COMPOSE_", "MRH_DEPLOY_"))
     }
+    selected = overrides(os.environ)
+    clean.update(selected)
     result = subprocess.run(
         [
             "docker",
@@ -93,6 +122,8 @@ def render(env_file):
             "-",
             "-f",
             str(SOURCE / "compose.low-memory.yaml"),
+            "-f",
+            str(SOURCE / "compose.compact.yaml"),
             "-f",
             str(SOURCE / "compose.production.yaml"),
             "--profile",
@@ -111,7 +142,9 @@ def render(env_file):
         raise SystemExit(
             "Compose could not parse the production configuration. Check .env syntax and Compose support for !override."
         )
-    return json.loads(result.stdout)
+    config = json.loads(result.stdout)
+    verify_render(config, selected)
+    return config
 
 
 def check_origin_port():
@@ -174,6 +207,54 @@ def docker_errors():
     return errors
 
 
+def initialize(env):
+    sha = os.environ.get("GITHUB_SHA", "")
+    if not re.fullmatch("[0-9a-f]{40}", sha):
+        raise SystemExit("Verified image SHA required.")
+    # No VPS mount, no production service restart, no storage credentials on argv.
+    cmd = [
+        "docker",
+        "run",
+        "--rm",
+        "--pull",
+        "never",
+        "--read-only",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--memory",
+        "80m",
+        "--memory-swap",
+        "144m",
+        "--cpus",
+        "0.3",
+        "--pids-limit",
+        "48",
+        "-e",
+        "MONGO_URI",
+        "-e",
+        "ADMIN_EMAILS",
+        "-e",
+        "MALLOC_ARENA_MAX=2",
+        "mrh-pdf-hub-" + sha + ":server",
+        "python",
+        "-m",
+        "app.bootstrap",
+    ]
+    child = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in KEYS and not k.startswith("MRH_DEPLOY_") and k != "GH_TOKEN"
+    }
+    child.update({k: env[k] for k in ("MONGO_URI", "ADMIN_EMAILS")})
+    result = subprocess.run(cmd, env=child, check=False)
+    if result.returncode:
+        raise SystemExit(
+            "Atlas initialization did not verify. Application activation blocked."
+        )
+
+
 def main():
     env_file = ROOT / ".env"
     if (
@@ -185,13 +266,21 @@ def main():
             "A private production .env with mode 0400 or 0600 is required."
         )
     config = render(env_file)
-    errors = capacity_errors(config["services"], *read_memory())
-    try:
-        validate(config, SOURCE)
-    except ValueError as exc:
-        errors.append(str(exc))
-    errors.extend(docker_errors())
-    errors.extend(check_origin_port())
+    stage = sys.argv[1:] in (["--stage"], ["--initialize"])
+    services = config["services"]
+    env = services["api"]["environment"]
+    verify_target(env)
+    errors = docker_errors()
+    if not stage:
+        try:
+            validate(config, SOURCE)
+        except ValueError as exc:
+            errors.append(str(exc))
+        errors.extend(check_origin_port())
+    if not errors:
+        errors.extend(admit(services, stage))
+    if not errors and sys.argv[1:] == ["--initialize"]:
+        initialize(env)
     for problem in errors:
         print("::error::" + problem, flush=True)
     return int(bool(errors))
