@@ -131,14 +131,18 @@ def check_origin_port():
             text=True,
         )
         if (
-            "127.0.0.1:18080->8080/tcp" in rows.strip().split(", ")
+            "127.0.0.1:18746->8080/tcp" in rows.strip().split(", ")
             and rows.strip().count("->") == 1
         ):
             return []
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 18080))
     except (OSError, subprocess.CalledProcessError):
-        return ["Cannot reserve the PDF Hub origin at 127.0.0.1:18080"]
+        return ["Could not check existing PDF Hub proxy bindings"]
+    try:
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 18746))
+    except OSError as exc:
+        return [f"Cannot bind PDF Hub at 127.0.0.1:18746 (errno {exc.errno})"]
+    print("PDF Hub loopback port 18746 is available.")
     return []
 
 

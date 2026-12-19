@@ -31,7 +31,7 @@ def services():
     output["proxy"]["ports"] = [
         {
             "host_ip": "127.0.0.1",
-            "published": "18080",
+            "published": "18746",
             "target": 8080,
             "protocol": "tcp",
         }
@@ -127,6 +127,31 @@ def test_origin_collision(monkeypatch):
     monkeypatch.setattr(socket, "socket", occupied)
     assert preflight.check_origin_port()
     monkeypatch.setattr(
-        subprocess, "check_output", lambda *a, **k: "127.0.0.1:18080->8080/tcp"
+        subprocess, "check_output", lambda *a, **k: "127.0.0.1:18746->8080/tcp"
     )
     assert not preflight.check_origin_port()
+
+
+def test_https_origin_allows_root_and_redacts_invalid_input():
+    from deploy.production_config import validate_https
+
+    for value in (
+        "https://pdf.example",
+        "https://pdf.example/",
+        "https://pdf.example:443/",
+    ):
+        validate_https("PUBLIC_ORIGIN", value)
+    validate_https("NVIDIA_BASE_URL", "https://api.example/v1")
+    for value in (
+        "pdf.example",
+        "http://pdf.example",
+        "https://pdf.example:8000",
+        "https://pdf.example/path",
+        "https://pdf.example/?key=x",
+        "https://name@pdf.example",
+        "https://pdf.example/#x",
+        "https://pdf.example\n",
+    ):
+        with pytest.raises(ValueError, match="PUBLIC_ORIGIN") as error:
+            validate_https("PUBLIC_ORIGIN", value)
+        assert "pdf.example" not in str(error.value)

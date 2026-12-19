@@ -10,7 +10,7 @@ Install the pinned Python dependencies and native PDF engines. Set `ATLAS_TEST_U
 
 ## Production
 
-Route the PDF Hub hostname through the existing Ubuntu tunnel to `http://127.0.0.1:18080`. The stack contains no tunnel connector. The [deployment guide](docs/DEPLOYMENT.md) covers Atlas initialization with `python -m app.bootstrap`, verified owner login and the 720 MiB minimum RAM check. [CI/CD](docs/CI-CD.md) describes the separate Atlas test credential and the gated main rollout.
+Route the PDF Hub hostname through the existing Ubuntu tunnel to `http://127.0.0.1:18746`. The stack contains no tunnel connector. The [deployment guide](docs/DEPLOYMENT.md) covers Atlas initialization with `python -m app.bootstrap`, verified owner login and the 720 MiB minimum RAM check. [CI/CD](docs/CI-CD.md) describes the separate Atlas test credential and the gated main rollout.
 
 ## Product behavior
 
