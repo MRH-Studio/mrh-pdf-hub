@@ -8,7 +8,7 @@
     "build": "node deploy/build-web.mjs"
   },
   "devDependencies": {
-    "eslint": "9.39.4",
+    "eslint": "10.17.0",
     "typescript": "5.9.3"
   }
 }
