@@ -113,6 +113,11 @@ jobs:
           assert all(service.get("pull_policy") == "never" and not service.get("build") for service in services.values())
           '
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver: docker
+
       - name: Build and inspect local images
         id: images
         run: bash deploy/images.sh build
@@ -224,6 +229,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver: docker
 
       - name: Exercise the isolated stack and recovery
         env:
