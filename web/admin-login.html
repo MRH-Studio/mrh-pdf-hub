@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin login · MRH PDF Hub</title>
+    <link rel="stylesheet" href="/assets/style.css">
+    <script type="module" src="/assets/admin-login.js"></script>
+  </head>
+  <body>
+    <main class="page narrow">
+      <form class="panel stack" method="post" aria-label="Admin login">
+        <label class="field">Login ID<input name="email" type="email" autocomplete="username" required></label>
+        <label class="field">Password<input name="password" type="password" autocomplete="current-password" enterkeyhint="go" required></label>
+        <a class="link" href="/forgot?next=%2Fadmin">Forgot Password</a>
+        <div class="status" aria-live="polite"></div>
+      </form>
+    </main>
+  </body>
+</html>

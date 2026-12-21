@@ -64,12 +64,16 @@ app.add_middleware(BodyLimit)
 @app.middleware("http")
 async def boundaries(request, call_next):
     path = request.url.path
+    login_form = None
     if path in ("/admin", "/api/admin") or path.startswith(("/admin/", "/api/admin/")):
         try:
             await run_in_threadpool(identity.admin, request)
         except HTTPException as denied:
             event("security", "Owner access denied", denied.status_code)
-            return JSONResponse({"detail": denied.detail}, denied.status_code)
+            if request.method == "GET" and path in ("/admin", "/admin/") and denied.status_code == 403:
+                login_form = FileResponse(WEB / "admin-login.html", media_type="text/html", status_code=403)
+            else:
+                return JSONResponse({"detail": denied.detail}, denied.status_code)
         except PyMongoError:
             return JSONResponse({"detail": "The private database is unavailable."}, 503)
     if request.method not in ("GET", "HEAD", "OPTIONS") and (
@@ -92,7 +96,7 @@ async def boundaries(request, call_next):
             return JSONResponse({"detail": "The private database is unavailable."}, 503)
         except HTTPException as exc:
             return JSONResponse({"detail": exc.detail}, exc.status_code)
-    response = await call_next(request)
+    response = login_form if login_form is not None else await call_next(request)
     if response.status_code in (401, 403, 429):
         event("security", "Request denied", response.status_code)
     elif response.status_code >= 500 or path == "/health/ready":
