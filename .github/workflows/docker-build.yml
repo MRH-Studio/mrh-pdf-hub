@@ -249,7 +249,10 @@ jobs:
 
           "$RUNNER_TEMP/stack-env/bin/pip" install -r requirements.txt
 
-          sudo --preserve-env=ATLAS_TEST_URI "$RUNNER_TEMP/stack-env/bin/python" deploy/validate_stack.py
+          sudo --preserve-env=ATLAS_TEST_URI env \
+            LD_LIBRARY_PATH="$pythonLocation/lib" \
+            DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}" \
+            "$RUNNER_TEMP/stack-env/bin/python" deploy/validate_stack.py
 
       - name: Clean temporary recovery environment
         if: ${{ always() }}
