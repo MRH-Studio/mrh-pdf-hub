@@ -1,45 +1,103 @@
 name: Security
+
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
+
 permissions:
   contents: read
+
 concurrency:
   group: security-${{ github.ref }}
   cancel-in-progress: false
+
 jobs:
   dependencies:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    if: github.event.repository.private && github.ref == 'refs/heads/main'
+
+    runs-on: [self-hosted, Linux]
+    timeout-minutes: 40
+
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Verify assigned VPS runner
+        shell: bash
+        run: |
+          test "$RUNNER_NAME" = Public-server-1
+          test "$RUNNER_OS" = Linux
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
-      - run: |
+
+      - name: Prepare isolated security environment
+        run: |
+          python -m venv "$RUNNER_TEMP/security-venv"
+          echo "$RUNNER_TEMP/security-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/security-venv/bin/python" -m pip install -r requirements-dev.txt
+
+      - name: Audit dependencies
+        env:
+          NODE_OPTIONS: "--max-old-space-size=512"
+          npm_config_jobs: '1'
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+        run: |
           bash deploy/ci-tool.sh gitleaks
-          python -m pip install -r requirements-dev.txt
           python -m pip freeze > "$RUNNER_TEMP/resolved.txt"
-          pipx run pip-audit --no-deps --disable-pip -r "$RUNNER_TEMP/resolved.txt"
+          python -m pip install pip-audit
+          pip-audit --no-deps --disable-pip -r "$RUNNER_TEMP/resolved.txt"
           npm audit --audit-level=high --ignore-scripts
-      - run: gitleaks git --redact=100 --no-banner --log-opts="--all" .
+
+      - name: Scan repository for exposed secrets
+        run: |
+          gitleaks git --redact=100 --no-banner --log-opts="--all" .
+
+      - name: Clean temporary security environment
+        if: ${{ always() }}
+        run: |
+          rm -rf "$RUNNER_TEMP/security-venv"
+          rm -f "$RUNNER_TEMP/resolved.txt"
+
   containers:
+    if: github.event.repository.private && github.ref == 'refs/heads/main'
+
     uses: ./.github/workflows/docker-build.yml
+
     secrets:
-      ATLAS_TEST_URI: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.ATLAS_TEST_URI || '' }}
+      ATLAS_TEST_URI: ${{ github.actor != 'dependabot[bot]' && secrets.ATLAS_TEST_URI || '' }}
+
   gate:
     name: Security checks
-    if: ${{ always() }}
+
+    if: ${{ always() && github.event.repository.private && github.ref == 'refs/heads/main' }}
+
     needs: [dependencies, containers]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
+
+    runs-on: [self-hosted, Linux]
+    timeout-minutes: 5
+
     steps:
-      - env:
+      - name: Verify assigned VPS runner
+        shell: bash
+        run: |
+          test "$RUNNER_NAME" = Public-server-1
+          test "$RUNNER_OS" = Linux
+
+      - name: Verify security results
+        env:
           DEPS: ${{ needs.dependencies.result }}
           IMAGES: ${{ needs.containers.result }}
-        run: test "$DEPS" = success && test "$IMAGES" = success
+        run: |
+          echo "Dependency scan: $DEPS"
+          echo "Container scan: $IMAGES"
+          test "$DEPS" = success && test "$IMAGES" = success

@@ -1,74 +1,134 @@
 name: CI
+
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
+
 permissions:
   contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: false
+
 jobs:
   checks:
     name: CI checks
+
+    if: github.event.repository.private && github.ref == 'refs/heads/main'
+
     environment: atlas-integration
-    concurrency: {group: atlas-suite, cancel-in-progress: false}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+
+    concurrency:
+      group: atlas-suite
+      cancel-in-progress: false
+
+    runs-on: [self-hosted, Linux]
+
+    timeout-minutes: 90
+
     services:
       redis:
         image: redis:7.4-alpine
         ports: ['6379/tcp']
         options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Verify assigned VPS runner
+        shell: bash
+        run: |
+          test "$RUNNER_NAME" = Public-server-1
+          test "$RUNNER_OS" = Linux
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
           package-manager-cache: false
-      - run: |
+
+      - name: Frontend checks
+        env:
+          NODE_OPTIONS: "--max-old-space-size=512"
+          npm_config_jobs: '1'
+        run: |
           npm ci --ignore-scripts
           bash deploy/ci-report.sh frontend-lint npm run lint
           bash deploy/ci-report.sh frontend-types npm run typecheck
           bash deploy/ci-report.sh frontend-build npm run build
           diff -qr web dist/web
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
-      - run: |
-          python -m pip install -r requirements-dev.txt
-          python -m pip check
+
+      - name: Install Python dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/ci-venv"
+          echo "$RUNNER_TEMP/ci-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/ci-venv/bin/python" -m pip install -r requirements-dev.txt
+          "$RUNNER_TEMP/ci-venv/bin/python" -m pip check
+
+      - name: Python and workflow checks
+        run: |
           bash deploy/ci-report.sh ruff ruff check app deploy tests
           bash deploy/ci-tool.sh actionlint
-      - run: |
           bash deploy/ci-report.sh workflows actionlint
-          for script in deploy/*.sh; do bash -n "$script"; done
+
+          for script in deploy/*.sh; do
+            bash -n "$script"
+          done
+
           bash deploy/check-rollback.sh
           bash deploy/ci-native.sh
+
       - name: Exercise native documents without database credentials
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          OMP_THREAD_LIMIT: '1'
+          MALLOC_ARENA_MAX: '2'
         run: |
           bash deploy/ci-report.sh documents python -m pytest -q --junitxml=reports/documents.xml tests/test_documents.py tests/test_atlas_config.py tests/test_atlas_archive.py tests/test_deploy_env.py tests/test_preflight.py
+
           python -c "from xml.etree.ElementTree import parse; s=parse('reports/documents.xml').find('testsuite'); assert int(s.get('skipped')) == 0"
+
       - name: Test on dedicated Atlas namespaces and Redis
         env:
-          ATLAS_TEST_URI: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.ATLAS_TEST_URI || '' }}
+          ATLAS_TEST_URI: ${{ github.actor != 'dependabot[bot]' && secrets.ATLAS_TEST_URI || '' }}
           MRH_INTEGRATION: '1'
           MRH_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}/15
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          OMP_THREAD_LIMIT: '1'
+          MALLOC_ARENA_MAX: '2'
+
         run: |
-          test -n "$ATLAS_TEST_URI" || { echo "::error::BLOCKED - dedicated Atlas test credential is unavailable"; exit 1; }
+          test -n "$ATLAS_TEST_URI" || {
+            echo "::error::BLOCKED - dedicated Atlas test credential is unavailable"
+            exit 1
+          }
+
           mkdir -p reports
+          mkdir -p "$RUNNER_TEMP/mrh-native"
+
           docker build --target database-tools -t mrh-ci:atlas-tools .
+
           tools_container=$(docker create mrh-ci:atlas-tools)
+
           trap 'docker rm "$tools_container" >/dev/null' EXIT
+
           for tool in mongodump mongorestore; do
             docker cp "$tools_container:/tools/$tool" "$RUNNER_TEMP/mrh-native/$tool"
             "$RUNNER_TEMP/mrh-native/$tool" --version
           done
+
           bash deploy/ci-report.sh tests python -m pytest -ra --tb=short --junitxml=reports/tests.xml tests
+
           python -c "from xml.etree.ElementTree import parse; s=parse('reports/tests.xml').find('testsuite'); assert int(s.get('tests')) >= 84 and sum(int(s.get(k)) for k in ('skipped','failures','errors')) == 0"
+
       - name: Record gate status
         if: ${{ !cancelled() && github.event.repository.private }}
         env:
@@ -76,11 +136,17 @@ jobs:
         run: |
           mkdir -p reports
           printf 'CI gate: %s\nRun: %s/%s/actions/runs/%s\n' "$CHECK_STATUS" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > reports/checks.log
+
       - name: Save test report with failure tracebacks
         if: ${{ !cancelled() && github.event.repository.private }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: junit-${{ github.run_attempt }}
           path: reports/
           retention-days: 3
           if-no-files-found: ignore
+
+      - name: Clean temporary Python environment
+        if: ${{ always() }}
+        run: |
+          rm -rf "$RUNNER_TEMP/ci-venv"
