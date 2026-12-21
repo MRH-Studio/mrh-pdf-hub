@@ -279,7 +279,10 @@ def main():
             errors.append(str(exc))
         errors.extend(check_origin_port(backend_port(os.environ)))
     if not errors:
-        errors.extend(admit(services, stage))
+        # The 1 GiB runner can take several minutes to settle after an image
+        # import. Keep both healthy samples and the same admission thresholds.
+        attempts = 90 if os.getenv("GITHUB_JOB") == "production" else 30
+        errors.extend(admit(services, stage, attempts=attempts))
     if not errors and sys.argv[1:] == ["--initialize"]:
         initialize(env)
     for problem in errors:
