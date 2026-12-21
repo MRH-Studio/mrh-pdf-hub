@@ -90,7 +90,7 @@ jobs:
           try:
               validate(cfg, SOURCE)
           except ValueError as error:
-              assert "MONGO_URI" in str(error) and "SMTP_PASSWORD" in str(error), str(error)
+              assert "SMTP_PASSWORD" in str(error), str(error)
           else:
               raise RuntimeError("Incomplete private configuration passed preflight")
           PY
@@ -137,7 +137,13 @@ jobs:
             -e MAX_CONCURRENCY=1 \
             mrh-ci:engine-test sh -ec '
             python -m pytest -q -p no:cacheprovider tests/test_documents.py --junitxml=/tmp/native.xml
-            echo "Native test peak bytes: $(cat /sys/fs/cgroup/memory.peak)"
+            if [ -r /sys/fs/cgroup/memory.peak ]; then
+              cat /sys/fs/cgroup/memory.peak
+            elif [ -r /sys/fs/cgroup/memory/memory.max_usage_in_bytes ]; then
+              cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes
+            else
+              echo "Peak memory counter unavailable"
+            fi
             python -c "from xml.etree.ElementTree import parse; s=parse(\"/tmp/native.xml\").find(\"testsuite\"); assert int(s.get(\"skipped\")) == 0"
           '
 

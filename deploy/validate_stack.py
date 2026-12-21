@@ -48,7 +48,7 @@ def main():
         data = scratch / "data"
         compose = scratch / "compose.yaml"
         compose.write_text(
-            (ROOT / "compose.yaml").read_text("utf-8").replace(DATA, data.as_posix()),
+            (ROOT / "compose.yaml").read_text("utf-8").replace(DATA, data.as_posix()).replace("mrh-pdf-hub:local", f"mrh-ci:{project}"),
             "utf-8",
         )
         overlay = scratch / "loopback.yaml"
@@ -309,7 +309,11 @@ def main():
                 print(safe, file=sys.stderr)
             raise
         finally:
-            invoke("--profile", "dedicated", "down")
+            invoke("--profile", "dedicated", "down", "--remove-orphans")
+            subprocess.run(
+                ["docker", "image", "rm", f"mrh-ci:{project}"],
+                check=False,
+            )
 
 
 if __name__ == "__main__":
