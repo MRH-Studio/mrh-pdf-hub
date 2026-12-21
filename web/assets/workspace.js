@@ -337,6 +337,9 @@ export function bindUpload(t, onSubmit) {
       )
     )
       return note("File is empty or exceeds your upload limit.");
+    const count = files.length + (replace || !multiple(t) ? 0 : state.files.length);
+    if (state.session && count > state.session.limits.files)
+      return note(`Choose up to ${state.session.limits.files} files per job.`);
     state.files =
       replace || !multiple(t)
         ? files.slice(0, multiple(t) ? undefined : 1)
@@ -380,10 +383,19 @@ export function bindUpload(t, onSubmit) {
       await startJob(t.slug, onSubmit ? onSubmit(data) : collect(data), form);
     });
 }
+const pendingUploads = new WeakMap();
 export async function startJob(slug, opts, form) {
   const data = new FormData();
   data.set("tool", slug);
-  data.set("options", JSON.stringify(opts));
+  const options = JSON.stringify(opts);
+  data.set("options", options);
+  let submission = pendingUploads.get(form);
+  if (!submission || submission.slug !== slug || submission.options !== options ||
+      submission.files.length !== state.files.length ||
+      state.files.some((file, i) => file !== submission.files[i])) {
+    submission = {key: crypto.randomUUID(), slug, options, files: [...state.files]};
+    pendingUploads.set(form, submission);
+  }
   state.files.forEach((f) => data.append("files", f));
   const box = $("#job-state");
   box.innerHTML =
@@ -393,6 +405,7 @@ export async function startJob(slug, opts, form) {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/jobs");
     xhr.setRequestHeader("X-MRH-Request", "1");
+    xhr.setRequestHeader("Idempotency-Key", submission.key);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) progress.value = (e.loaded * 100) / e.total;
     };
@@ -417,6 +430,7 @@ export async function startJob(slug, opts, form) {
     xhr.send(data);
   });
   const id = result.id;
+  pendingUploads.delete(form);
   $(".status", form).textContent = "";
   box.innerHTML =
     '<p class="status">Queued for processing…</p><progress max="100"></progress><button class="link" type="button">Cancel job</button>';

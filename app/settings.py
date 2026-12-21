@@ -84,7 +84,7 @@ class Site(Model):
         pages=200,
         concurrent=1,
         minutes=120,
-        files=10,
+        files=5,
         aggregate_mb=60,
         storage_mb=300,
         ai=0,

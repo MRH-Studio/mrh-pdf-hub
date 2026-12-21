@@ -104,7 +104,7 @@ def test_desktop_mobile_and_guest_job(database, pdf, monkeypatch):
             from app.identity import unseal
             from app.store import uid
             email = uid() + "@example.invalid"
-            password = "browser fixture passphrase"
+            password = "Browser#12ab"
             tab.goto(origin + "/signup")
             tab.get_by_label("Full name").fill("Browser Reader")
             tab.get_by_label("Email address").fill(email)
@@ -122,6 +122,10 @@ def test_desktop_mobile_and_guest_job(database, pdf, monkeypatch):
             tab.get_by_label("Password", exact=True).fill(password)
             tab.locator("#auth button[type=submit]").click()
             expect(tab.get_by_role("heading",name="Help & support")).to_be_visible()
+            tab.goto(origin + "/dashboard")
+            expect(tab.get_by_text("10 of 10 jobs remaining today", exact=False)).to_be_visible()
+            expect(tab.get_by_text("Up to 5 files per job", exact=False)).to_be_visible()
+            tab.goto(origin + "/help")
             tab.locator("#ticket textarea").fill("Could you help with my document?")
             tab.locator("#ticket button[type=submit]").click()
             expect(tab.locator("summary").filter(has_text="Open")).to_be_visible()

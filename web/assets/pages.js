@@ -36,6 +36,12 @@ const p = (text) => `<p class="muted">${esc(text)}</p>`;
 const empty = (text) => `<p class="muted">${esc(text)}</p>`;
 const link = (s, url) => `<a class="link" href="${url}">${esc(s)}</a>`;
 const safeNext = () => encodeURIComponent(comeback());
+const passwordAttrs = "required minlength=12 autocomplete=new-password";
+function validateNewPassword(data) {
+  const length = Array.from(data.password).length;
+  if (length < 12 || length > 256) throw Error("Use 12 to 256 characters for your password.");
+  if (data.password !== data.confirm) throw Error("Passwords must match.");
+}
 async function authentication(path) {
   const sign = path === "/signup",
     signin = path === "/login",
@@ -79,7 +85,7 @@ async function authentication(path) {
           "",
           signin
             ? "required autocomplete=current-password"
-            : "required minlength=12 maxlength=256 autocomplete=new-password",
+            : passwordAttrs,
         )
       : "") +
     (sign || reset
@@ -88,7 +94,7 @@ async function authentication(path) {
           "Confirm password",
           "password",
           "",
-          "required minlength=12 autocomplete=new-password",
+          passwordAttrs,
         )
       : "") +
     (forgot
@@ -102,7 +108,7 @@ async function authentication(path) {
   page(
     title,
     sign
-      ? "Access higher file limits and two successful workflow trials."
+      ? "Use a password of 12 to 256 characters. Verify your email to start using the Free plan."
       : verify
         ? "Confirm the verification link sent to your email."
         : "",
@@ -120,14 +126,13 @@ async function authentication(path) {
                 ? "Reset password"
                 : "Verify email",
       ) +
-        `<div class="actions">${signin ? link("Create account", "/signup?next=" + safeNext()) + " " + link("Forgot password?", "/forgot") : link("Log in", "/login?next=" + safeNext())}</div>`,
+        `<div class="actions">${signin ? link("Create account", "/signup?next=" + safeNext()) + " " + link("Forgot password?", "/forgot") + ' <button class="link" type="button" id="resend-verification">Resend verification email</button>' : link("Log in", "/login?next=" + safeNext())}</div>`,
     ),
     true,
   );
   bindForm("#auth", async (data, f) => {
     if (reset || verify) data.token = token;
-    if (data.confirm && data.password !== data.confirm)
-      throw Error("Passwords must match.");
+    if (sign || reset) validateNewPassword(data);
     const result = await api(
       "/auth/" + (sign ? "signup" : signin ? "login" : path.slice(1)),
       "POST",
@@ -141,6 +146,20 @@ async function authentication(path) {
       if (reset || verify) history.replaceState({}, "", path);
     }
   });
+  if (signin) $("#resend-verification").onclick = async (event) => {
+    const f = $("#auth");
+    if (!f.reportValidity()) return;
+    const control = event.currentTarget;
+    control.disabled = true;
+    try {
+      const result = await api("/auth/resend-verification", "POST", rawForm(f));
+      $(".status", f).textContent = result.message;
+    } catch (error) {
+      $(".status", f).textContent = error.message;
+    } finally {
+      control.disabled = false;
+    }
+  };
 }
 async function pricing() {
   page(
@@ -152,7 +171,7 @@ async function pricing() {
   $("#plans").innerHTML = data.plans
     .map(
       (plan) =>
-        `<article class="plan"><span class="chip ${plan.id === "free" ? "blue" : "purple"}">${icon(plan.id === "free" ? "layers" : "crown", 26)}</span><h2>${esc(plan.name)}</h2><div>${plan.discount ? `<del>${money(plan.base)}</del> · Save ${money(plan.discount)}` : ""}</div><div class="price">${money(plan.payable)}</div><p>${esc(plan.description)}</p><ul><li>${plan.id === "free" ? "14 standard PDF tools" : "All 44 tools and features"}</li><li>${plan.limits.mb} MB per file · ${plan.limits.pages} pages per job</li><li>${plan.limits.daily} PDF operations per day</li><li>${plan.id === "free" ? data.trials + " successful workflow trials" : "Document AI, OCR and batch processing"}</li></ul>${plan.id === "free" ? button("Get Started Free", "/get-started", "primary") : plan.enabled ? button("Select " + plan.name, "/checkout?plan=" + plan.id, "primary") : "Plan unavailable"}</article>`,
+        `<article class="plan"><span class="chip ${plan.id === "free" ? "blue" : "purple"}">${icon(plan.id === "free" ? "layers" : "crown", 26)}</span><h2>${esc(plan.name)}</h2><div>${plan.discount ? `<del>${money(plan.base)}</del> · Save ${money(plan.discount)}` : ""}</div><div class="price">${money(plan.payable)}</div><p>${esc(plan.description)}</p><ul><li>${plan.id === "free" ? "14 standard PDF tools" : "All 44 tools and features"}</li><li>${plan.limits.mb} MB per file · ${plan.limits.pages} pages per job</li><li>${plan.limits.daily} jobs per day · Up to ${plan.limits.files} files per job</li><li>${plan.id === "free" ? data.trials + " successful workflow trials" : "Document AI, OCR and batch processing"}</li></ul>${plan.id === "free" ? button("Get Started Free", "/get-started", "primary") : plan.enabled ? button("Select " + plan.name, "/checkout?plan=" + plan.id, "primary") : "Plan unavailable"}</article>`,
     )
     .join("");
 }
@@ -199,7 +218,7 @@ async function dashboard() {
     "Your dashboard",
     s.user.name + " · " + s.user.email,
     panel(
-      `<h2>${esc(s.plan)} plan</h2><p>Today’s usage: ${data.today} / ${s.limits.daily} operations · ${s.trials} workflow trials remaining</p>${s.user.expires ? p("Activated " + date(s.user.activated) + " · Expires " + date(s.user.expires)) : ""}<div class="actions">${button("Upgrade or renew", "/premium", "primary") + button("Workflows", "/workflows") + button("Account settings", "/account") + button("Support tickets", "/help")}<button class="link" id="logout">Log out</button></div>`,
+      `<h2>${esc(s.plan)} plan</h2><p>${Math.max(0, s.limits.daily - data.today)} of ${s.limits.daily} jobs remaining today · Up to ${s.limits.files} files per job · ${s.trials} workflow trials remaining</p>${s.user.expires ? p("Activated " + date(s.user.activated) + " · Expires " + date(s.user.expires)) : ""}<div class="actions">${button("Upgrade or renew", "/premium", "primary") + button("Workflows", "/workflows") + button("Account settings", "/account") + button("Support tickets", "/help")}<button class="link" id="logout">Log out</button></div>`,
     ) +
       panel(
         "<h2>Payment history</h2>" +
@@ -257,14 +276,14 @@ async function account() {
                 "New password",
                 "password",
                 "",
-                "required minlength=12",
+                passwordAttrs,
               ) +
               field(
                 "confirm",
                 "Confirm new password",
                 "password",
                 "",
-                "required minlength=12",
+                passwordAttrs,
               ),
             "Change password",
           ),
@@ -296,6 +315,7 @@ async function account() {
   ])
     bindForm("#" + id, async (data) => {
       if (id === "delete-account") delete data.confirm;
+      else validateNewPassword(data);
       await api("/account/" + endpoint, "POST", data);
       state.files = [];
       state.session = await api("/session");

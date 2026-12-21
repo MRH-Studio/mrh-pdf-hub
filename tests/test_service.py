@@ -8,15 +8,87 @@ from PIL import Image
 from pypdf import PdfReader
 
 
-def upload(client, tool, pdf, opts=None, count=1):
+def upload(client, tool, pdf, opts=None, count=1, headers=None):
     return client.post(
         "/api/jobs",
+        headers=headers,
         data={"tool": tool, "options": json.dumps(opts or {})},
         files=[
             ("files", ("fixture.pdf", pdf.read_bytes(), "application/pdf"))
             for _ in range(count)
         ],
     )
+
+
+def test_free_daily_jobs_and_files(client, database, user, pdf, monkeypatch):
+    from datetime import UTC, datetime
+
+    from app import jobs, operations, runner, worker
+
+    moment = datetime(2026, 1, 1, 18, 29, tzinfo=UTC)
+    monkeypatch.setattr(jobs, "now", lambda: moment)
+    monkeypatch.setattr(operations, "now", lambda: moment)
+    monkeypatch.setattr(worker, "dispatch", runner.execute)
+    limits = client.get("/api/session").json()["limits"]
+    assert (limits["daily"], limits["files"]) == (10, 5)
+    assert upload(client, "merge-pdf", pdf, count=6).status_code == 413
+    assert client.get("/api/dashboard").json()["today"] == 0
+    for index in range(10):
+        key = {"Idempotency-Key": f"merge-request-{index:04d}"}
+        response = upload(client, "merge-pdf", pdf, count=5, headers=key)
+        assert response.status_code == 202, response.text
+        identifier = response.json()["id"]
+        if index == 0:
+            assert upload(client, "rotate-pdf", pdf).status_code == 429
+        worker.process(identifier)
+        download = client.get(f"/api/jobs/{identifier}/download")
+        assert download.status_code == 200
+        assert len(PdfReader(io.BytesIO(download.content)).pages) == 15
+        if index == 9:
+            retry = upload(client, "merge-pdf", pdf, count=5, headers=key)
+            assert retry.status_code == 202 and retry.json()["id"] == identifier
+        assert client.get("/api/dashboard").json()["today"] == index + 1
+    assert upload(client, "rotate-pdf", pdf).status_code == 429
+    assert database.jobs.count_documents({"owner": user["_id"]}) == 10
+    moment += timedelta(minutes=1)  # Midnight in Asia/Kolkata.
+    assert client.get("/api/dashboard").json()["today"] == 0
+    single = upload(client, "rotate-pdf", pdf)
+    assert single.status_code == 202
+    worker.process(single.json()["id"])
+    assert client.get("/api/dashboard").json()["today"] == 1
+
+
+@pytest.mark.parametrize("length", [11, 12, 13, 14, 15, 16, 40, 256, 257])
+def test_password_boundaries_and_activation(client, database, length, monkeypatch):
+    from app.identity import unseal
+    from app.store import uid
+
+    email = uid() + "@example.invalid"
+    monkeypatch.setenv("OWNER_EMAIL", "boundary-notifications@example.invalid")
+    password = ("Aa9!" * 65)[:length]
+    creds = {"email": email, "password": password}
+    proposed = {"password": password, "confirm": password}
+    signup = client.post("/api/auth/signup", json={**proposed, "name": "Reader", "email": email})
+    if length < 12 or length > 256:
+        assert signup.status_code == 422
+        assert client.post("/api/auth/reset", json={**proposed, "token": "x"*32}).status_code == 422
+        assert client.post("/api/account/password", json={**proposed, "current": password[:256]}).status_code == 422
+        return
+    assert signup.status_code == 200
+    assert client.post("/api/auth/login", json=creds).status_code == 401
+    assert client.post("/api/auth/resend-verification", json=creds).status_code == 200
+    messages = list(database.outbox.find({"to": email}).sort("created", 1))
+    assert len(messages) == 2
+    token = unseal(messages[-1]["body"]).split("#token=")[1]
+    assert client.post("/api/auth/verify", json={"token": token}).status_code == 200
+    assert client.post("/api/auth/login", json=creds).status_code == 200
+    assert client.get("/api/session").json()["tier"] == "free"
+    assert client.post("/api/account/password", json={**proposed, "current": password}).status_code == 200
+    assert client.post("/api/auth/forgot", json={"email": email, "reason": "Test recovery"}).status_code == 200
+    message = database.outbox.find_one({"to": email, "subject": "Reset your MRH PDF Hub password"})
+    token = unseal(message["body"]).split("#token=")[1]
+    assert client.post("/api/auth/reset", json={**proposed, "token": token}).status_code == 200
+    assert client.post("/api/auth/login", json=creds).status_code == 200
 
 
 def test_persistent_brand_and_events(client, tmp_path, monkeypatch):

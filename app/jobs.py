@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
@@ -9,6 +10,7 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import Field
 from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 from redis.exceptions import RedisError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as ParsedFile
@@ -22,6 +24,7 @@ from .store import (
     clean,
     config,
     db,
+    digest,
     now,
     private_path,
     queue,
@@ -135,6 +138,7 @@ def reserve(job, settings, limits, user, ip):
         keys = ["owner:" + job["owner"]]
         if group == "guest":
             keys.append("ip:" + ip)
+        db.jobs.insert_one({**job, "meter_keys": keys}, session=s)
         for key in keys:
             daily = db.usage.find_one_and_update(
                 {"_id": date + ":" + key},
@@ -158,7 +162,7 @@ def reserve(job, settings, limits, user, ip):
             )
             check(
                 usage["active"] <= limits["concurrent"],
-                "Concurrent job limit reached.",
+                "A job is already active. Wait for an available slot and try again.",
                 429,
             )
             check(
@@ -203,7 +207,6 @@ def reserve(job, settings, limits, user, ip):
                 "Workflow trials used. Upgrade to run another workflow.",
                 403,
             )
-        db.jobs.insert_one({**job, "meter_keys": keys}, session=s)
 
     transaction(apply)
 
@@ -408,7 +411,12 @@ def store_job(owner, user, settings, request, tool, options, files):
         "File or aggregate upload size exceeds the plan limit.",
         413,
     )
-    identifier = uid()
+    request_key = request.headers.get("Idempotency-Key")
+    if request_key is None:
+        identifier = uid()
+    else:
+        check(re.fullmatch(r"[A-Za-z0-9_-]{16,80}", request_key), "Invalid submission key.")
+        identifier = digest(f"job:{owner}:{request_key}")[:32]
     relative = f"PDF/{'Guest' if group == 'guest' else 'Users'}/{owner}/{identifier}"
     # Reserve space for input plus the maximum retained result.
     job = {
@@ -431,7 +439,13 @@ def store_job(owner, user, settings, request, tool, options, files):
         "progress": 0,
     }
     job["steps"] = len(opts.get("nodes", [])) if tool == "automated-workflows" else 1
-    reserve(job, settings, limits, user, ip_id(request))
+    try:
+        reserve(job, settings, limits, user, ip_id(request))
+    except DuplicateKeyError:
+        existing = db.jobs.find_one({"_id": identifier, "owner": owner}, {"state": 1})
+        if request_key is None or not existing:
+            raise
+        return {"id": identifier, "state": existing["state"]}
     try:
         root = private_path(relative)
         for sub in ("Uploads", "Temporary", "Processed"):

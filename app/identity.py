@@ -8,6 +8,7 @@ import secrets
 import socket
 import threading
 from datetime import timedelta
+from typing import Annotated
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
@@ -189,7 +190,11 @@ class Credentials(Model):
     password: str = Field(min_length=1, max_length=256)
 
 
+NewPassword = Annotated[str, Field(min_length=12, max_length=256)]
+
+
 class Register(Credentials):
+    password: NewPassword
     name: str = Field(min_length=1, max_length=100)
     confirm: str = Field(max_length=256)
 
@@ -204,13 +209,13 @@ class Token(Model):
 
 
 class Reset(Token):
-    password: str = Field(min_length=12, max_length=256)
+    password: NewPassword
     confirm: str = Field(max_length=256)
 
 
 class Change(Model):
     current: str = Field(max_length=256)
-    password: str = Field(min_length=12, max_length=256)
+    password: NewPassword
     confirm: str = Field(max_length=256)
 
 
@@ -230,10 +235,7 @@ def signup(data: Register, request: Request):
         re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email), "Enter a valid email address."
     )
     check(data.name.strip(), "Enter your full name.")
-    check(
-        data.password == data.confirm and len(data.password) >= 12,
-        "Use at least 12 characters and confirm your password.",
-    )
+    check(data.password == data.confirm, "Passwords must match.")
     check(
         os.getenv("SMTP_USER") and os.getenv("SMTP_PASSWORD"),
         "Email verification is unavailable until Gmail is configured.",
@@ -308,6 +310,26 @@ def verify(data: Token):
 
     transaction(apply)
     return {"message": "Email verified. You can log in now."}
+
+
+@router.post("/auth/resend-verification")
+def resend_verification(data: Credentials, request: Request):
+    limit("verify-resend:" + ip_id(request), 5, 3600)
+    user = db.users.find_one({"email": data.email.strip().casefold()})
+    valid = password_ok(user["hash"] if user else DUMMY, data.password)
+    if valid and user and not user.get("verified") and not user.get("blocked"):
+        def resend(s):
+            pending = db.users.find_one(
+                {"_id": user["_id"], "hash": user["hash"], "verified": False,
+                 "blocked": {"$ne": True}}, session=s
+            )
+            if pending:
+                token = token_for(pending, "verify", s)
+                mail(pending["email"], "Verify your MRH PDF Hub account",
+                     f"Verify your email within 45 minutes:\n{ORIGIN}/verify#token={token}", s)
+
+        transaction(resend)
+    return {"message": "If your account is eligible, a new verification email has been queued."}
 
 
 @router.post("/auth/login")

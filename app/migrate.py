@@ -35,6 +35,10 @@ def migrate():
         db.settings.update_one(
             {"_id": "site", key: {"$exists": False}}, {"$set": {key: value}}
         )
+    db.settings.update_one(
+        {"_id": "site", "$or": [{"free.daily": {"$ne": 10}}, {"free.files": {"$ne": 5}}]},
+        {"$set": {"free.daily": 10, "free.files": 5}, "$inc": {"revision": 1}},
+    )
     for slug in CATALOG:
         db.tools.update_one(
             {"_id": slug},
