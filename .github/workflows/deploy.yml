@@ -121,11 +121,6 @@ jobs:
       - name: Install Trivy
         run: bash deploy/ci-tool.sh trivy
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-        with:
-          driver: docker
-
       - name: Build production image
         run: bash deploy/images.sh build
 

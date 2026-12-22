@@ -78,11 +78,6 @@ jobs:
 
           bash deploy/check-rollback.sh
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-        with:
-          driver: docker
-
       - name: Build isolated Ubuntu 24.04 CI environment
         env:
           DOCKER_BUILDKIT: '1'
