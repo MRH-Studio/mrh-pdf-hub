@@ -103,11 +103,6 @@ export function toolCard(t, kind = "tool-card") {
   return `<a href="${toolUrl(t)}" class="${kind} ${t.color}">${chip(t)}<span><b>${esc(t.name)}</b><small>${esc(t.description)}</small></span>${icon("next", 15).replace('class="icon"', 'class="icon end"')}</a>`;
 }
 export function navigate(path, replace = false) {
-  if (/^\/admin\/?(?:[?#]|$)/.test(path)) {
-    if (replace) location.replace(path);
-    else location.assign(path);
-    return;
-  }
   if (replace) history.replaceState({}, "", path);
   else history.pushState({}, "", path);
   window.dispatchEvent(new Event("mrh-route"));
