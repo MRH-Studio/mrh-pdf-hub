@@ -45,9 +45,6 @@ jobs:
           echo "$RUNNER_TEMP/security-venv/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/security-venv/bin/python" -m pip install -r requirements-dev.txt
 
-      - name: Install Gitleaks
-        run: bash deploy/ci-tool.sh gitleaks
-
       - name: Audit dependencies
         env:
           NODE_OPTIONS: "--max-old-space-size=512"
@@ -55,7 +52,7 @@ jobs:
           OPENBLAS_NUM_THREADS: '1'
           OMP_NUM_THREADS: '1'
         run: |
-
+          bash deploy/ci-tool.sh gitleaks
           python -m pip freeze > "$RUNNER_TEMP/resolved.txt"
           python -m pip install pip-audit
           pip-audit --no-deps --disable-pip -r "$RUNNER_TEMP/resolved.txt"
