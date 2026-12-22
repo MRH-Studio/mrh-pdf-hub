@@ -56,7 +56,6 @@ jobs:
       - name: Validate both profiles using throwaway credentials
         env:
           MONGO_URI: mongodb+srv://fixture:fixture@config.mongodb.net/mrh_ci
-          MRH_DEPLOY_MONGO_URI: mongodb+srv://fixture:fixture@config.mongodb.net/mrh_ci
 
         run: |
           python deploy/init_env.py
