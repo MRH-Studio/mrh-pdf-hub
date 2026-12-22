@@ -36,7 +36,7 @@ RUN go get golang.org/x/net@v0.64.0 && go mod verify && mkdir -p /tools/licenses
         go build -trimpath -tags gssapi,failpoints -ldflags="-s -w -X main.VersionStr=100.20.1+mrh.2 -X main.GitCommit=99fd6bc7140e31e0287a9b4ef7e03194d834c7f0" -o "/tools/$tool" "./$tool/main" || exit 1; \
     done && find . -maxdepth 1 -type f \( -iname 'license*' -o -iname '*notice*' \) -exec cp {} /tools/licenses/ \;
 # Keep Redis 7.4 compatible with the existing append-only store.
-FROM redis:7.4-bookworm AS redis-binaries
+FROM redis:8.4-bookworm AS redis-binaries
 FROM engine AS runtime
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 nginx-light wget && rm -rf /var/lib/apt/lists/* \
