@@ -1,84 +1,36 @@
 name: Deploy
-
 on:
-  workflow_run:
-    workflows: [CI, Security]
-    types: [completed]
+  push:
     branches: [main]
   workflow_dispatch:
-
 permissions: {}
-
 concurrency:
   group: mrh-pdf-hub-production
   cancel-in-progress: false
-
 jobs:
   verify:
-    if: >
-      github.ref == 'refs/heads/main' &&
-      github.event.repository.private &&
-      (
-        github.event_name == 'workflow_dispatch' ||
-        (
-          github.event.workflow_run.event == 'push' &&
-          github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.head_sha == github.sha
-        )
-      )
-
-    permissions:
-      contents: read
-      actions: read
-
-    runs-on: [self-hosted, Linux]
-    timeout-minutes: 10
-
+    if: github.ref == 'refs/heads/main'
+    permissions: {contents: read, actions: read}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
     steps:
-      - name: Verify the assigned VPS runner
-        shell: bash
-        run: |
-          test "$RUNNER_NAME" = Public-server-1
-          test "$RUNNER_OS" = Linux
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          ref: "${{ github.sha }}"
-
-      - name: Verify required checks
-        env:
-          GH_TOKEN: "${{ github.token }}"
-        run: bash deploy/require-checks.sh "$GITHUB_SHA"
-
+        with: {persist-credentials: false, ref: "${{ github.sha }}"}
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: bash deploy/require-checks.sh "$GITHUB_SHA" --wait
   preflight:
     needs: verify
-
-    if: >
-      github.ref == 'refs/heads/main' &&
-      needs.verify.result == 'success' &&
-      github.event.repository.private
-
-    runs-on: [self-hosted, Linux]
+    if: github.ref == 'refs/heads/main' && needs.verify.result == 'success' && github.event.repository.private
+    runs-on: self-hosted
     environment: production
-
-    permissions:
-      contents: read
-
+    permissions: {contents: read}
     timeout-minutes: 9
-
     steps:
       - name: Verify the assigned VPS runner
         shell: bash
-        run: |
-          test "$RUNNER_NAME" = Public-server-1
-          test "$RUNNER_OS" = Linux
-
+        run: test "$RUNNER_NAME" = Public-server-1 && test "$RUNNER_OS" = Linux
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          ref: "${{ github.sha }}"
-
+        with: {persist-credentials: false, ref: "${{ github.sha }}"}
       - name: Check the private environment and available VPS resources
         env:
           MRH_DEPLOY_PUBLIC_HOSTNAME: ${{ vars.PDF_HUB_PUBLIC_HOSTNAME }}
@@ -89,50 +41,24 @@ jobs:
           MRH_DEPLOY_SMTP_USER: ${{ secrets.SMTP_USER }}
           MRH_DEPLOY_SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           MRH_DEPLOY_NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-
         run: python3 -m deploy.preflight --stage
-
   package:
     needs: preflight
-
-    runs-on: [self-hosted, Linux]
-
-    permissions:
-      contents: read
-
-    timeout-minutes: 80
-
+    runs-on: ubuntu-24.04
+    permissions: {contents: read}
+    timeout-minutes: 40
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.pack.outputs.digest }}
-
     steps:
-      - name: Verify the assigned VPS runner
-        shell: bash
-        run: |
-          test "$RUNNER_NAME" = Public-server-1
-          test "$RUNNER_OS" = Linux
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          ref: "${{ github.sha }}"
-
-      - name: Install Trivy
-        run: bash deploy/ci-tool.sh trivy
-
-      - name: Build production image
-        run: bash deploy/images.sh build
-
-      - name: Scan production image
-        run: bash deploy/images.sh scan
-
-      - name: Package production image
-        id: pack
+        with: {persist-credentials: false, ref: "${{ github.sha }}"}
+      - run: bash deploy/ci-tool.sh trivy
+      - run: bash deploy/images.sh build
+      - run: bash deploy/images.sh scan
+      - id: pack
         run: bash deploy/images.sh pack
-
-      - name: Upload deployment artifact
-        id: upload
+      - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: pdf-hub-${{ github.sha }}-${{ github.run_attempt }}
@@ -140,38 +66,21 @@ jobs:
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
-
   production:
     needs: package
-
-    if: >
-      github.ref == 'refs/heads/main' &&
-      needs.package.result == 'success'
-
-    runs-on: [self-hosted, Linux]
+    if: github.ref == 'refs/heads/main' && needs.package.result == 'success'
+    runs-on: self-hosted
     environment: production
-
-    permissions:
-      contents: read
-      actions: read
-
+    permissions: {contents: read, actions: read}
     timeout-minutes: 80
-
     steps:
       - name: Verify the assigned VPS runner
         shell: bash
-        run: |
-          test "$RUNNER_NAME" = Public-server-1
-          test "$RUNNER_OS" = Linux
-
+        run: test "$RUNNER_NAME" = Public-server-1 && test "$RUNNER_OS" = Linux
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          ref: "${{ github.sha }}"
-
+        with: {persist-credentials: false, ref: "${{ github.sha }}"}
       - name: Deploy and verify Project-2
         shell: bash
-
         env:
           GH_TOKEN: ${{ github.token }}
           MRH_DEPLOY_PUBLIC_HOSTNAME: ${{ vars.PDF_HUB_PUBLIC_HOSTNAME }}
@@ -184,5 +93,4 @@ jobs:
           MRH_DEPLOY_NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           BUNDLE_ID: ${{ needs.package.outputs.artifact }}
           BUNDLE_SHA256: ${{ needs.package.outputs.digest }}
-
         run: python3 -m deploy.runtime "$GITHUB_SHA"
