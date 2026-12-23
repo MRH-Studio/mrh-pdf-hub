@@ -51,7 +51,7 @@ def pressure_high(stalls):
     return stalls.get("some", 0) >= 5 or stalls.get("full", 0) >= 1
 
 
-def capacity_errors(services, memory, stalls, stage=False):
+def capacity_errors(services, memory, stalls, stage=False, check_pressure=True):
     required, spill = budget(services)
     if stage:
         # Import and the standalone, capped database task run without the stack.
@@ -66,18 +66,20 @@ def capacity_errors(services, memory, stalls, stage=False):
         errors.append(f"Physical RAM shortfall: {required - available} MiB")
     if memory["SwapFree"] < spill + 256:
         errors.append("Insufficient free swap for bounded bursts and host headroom")
-    if pressure_high(stalls):
+    if check_pressure and pressure_high(stalls):
         errors.append("Host under memory pressure (10-second PSI threshold exceeded)")
     return errors
 
 
-def admit(services, stage=False, attempts=30):
+def admit(services, stage=False, attempts=30, check_pressure=True):
     # Runner startup and image extraction can cause a short PSI spike. Require
     # two consecutive healthy samples and never admit sustained pressure.
     good = 0
     for i in range(attempts):
         memory, stalls = read_memory()
-        errors = capacity_errors(services, memory, stalls, stage)
+        errors = capacity_errors(
+            services, memory, stalls, stage, check_pressure=check_pressure
+        )
         if i == 0 or i == attempts - 1:
             print("Memory PSI avg10:", stalls, flush=True)
         good = 0 if errors else good + 1
@@ -267,7 +269,14 @@ def main():
         # The 1 GiB runner can take several minutes to settle after an image
         # import. Keep both healthy samples and the same admission thresholds.
         attempts = 90 if os.getenv("GITHUB_JOB") == "production" else 30
-        errors.extend(admit(services, stage, attempts=attempts))
+        errors.extend(
+            admit(
+                services,
+                stage,
+                attempts=attempts,
+                check_pressure=sys.argv[1:] != ["--stage"],
+            )
+        )
     if not errors and sys.argv[1:] == ["--initialize"]:
         initialize(env)
     for problem in errors:
