@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.10
-FROM ubuntu:24.04 AS python-runtime
+FROM ubuntu:26.04 AS python-runtime
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 PATH="/opt/venv/bin:${PATH}"
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends python3 ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /srv/mrh
