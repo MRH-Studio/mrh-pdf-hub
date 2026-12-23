@@ -440,7 +440,11 @@ export async function render() {
     new URLSearchParams(location.search).get("section") || "Overview";
   $("#footer").innerHTML = "";
   $("#header").innerHTML =
-    '<div class="topbar"><img width="145" src="/assets/brand.png" alt="MRH PDF Hub"><strong>Administration</strong></div>';
+    '<div class="topbar"><img width="145" src="/assets/brand.png" alt="MRH PDF Hub"><strong>Administration</strong><button id="admin-logout" class="btn small">Logout</button></div>';
+  $("#admin-logout").onclick = async () => {
+    await api("/auth/logout", "POST");
+    location.replace("/admin");
+  };
   $("#main").innerHTML =
     `<div class="page admin-grid"><aside>${sections.map((s) => `<button class="nav-link ${s === section ? "active" : ""}" data-section="${esc(s)}">${esc(s)}</button>`).join("")}</aside><div><h1>${esc(section)}</h1><section class="panel" id="admin-body">Loading protected records…</section></div></div>`;
   $$("[data-section]").forEach(

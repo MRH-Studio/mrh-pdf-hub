@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Use the exact same local image for every role. Compose 2.29 supports
-# pull_policy for run and up but does not support run --pull.
-services=(migrate api engine redis proxy backup)
+# Use the exact same immutable image for the one production container.
+services=(app)
 write_images() {
     local revision=$1 svc
     [[ $revision =~ ^[0-9a-f]{40}$ ]] || return 1

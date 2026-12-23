@@ -12,26 +12,17 @@ from app.atlas import settings
 from deploy.runtime import backend_port
 
 DATA = Path("/home/mrh123/data/Project-2")
-SERVICES = {
-    "api",
-    "migrate",
-    "engine",
-    "proxy",
-    "redis",
-    "backup",
-}
+SERVICES = {"app"}
 
 
 def validate_ports(services):
     for name, service in services.items():
         ports = service.get("ports", [])
-        if name != "proxy" and ports:
-            raise ValueError("Only the proxy can publish a port")
-        if name == "proxy" and (
+        if name == "app" and (
             len(ports) != 1
             or ports[0].get("host_ip") != "127.0.0.1"
             or str(ports[0].get("published")) != str(backend_port(os.environ))
-            or ports[0].get("target") != 8080
+            or ports[0].get("target") != 8000
             or ports[0].get("protocol") != "tcp"
         ):
             raise ValueError("Require the private PDF Hub loopback origin")
@@ -41,13 +32,11 @@ def validate(config, release):
     services = config["services"]
     if set(services) != SERVICES or config["name"] != "mrh-pdf-hub":
         raise ValueError("Unexpected production project or services")
-    if set(config["networks"]) != {"private", "outbound", "ingress"} or config.get(
-        "volumes"
-    ):
-        raise ValueError("Unexpected production network or volume")
-    for name, net in config["networks"].items():
-        if net.get("external") or net["name"] != "mrh-pdf-hub_" + name:
-            raise ValueError("External or shared production network")
+    networks = config.get("networks", {})
+    if set(networks) != {"default"} or networks["default"].get("name") != "mrh-pdf-hub_default":
+        raise ValueError("Unexpected production network")
+    if config.get("volumes"):
+        raise ValueError("Unexpected production volume")
     validate_ports(services)
     if (release / "images.yml").is_file():
         images = {service.get("image", "") for service in services.values()}
@@ -63,21 +52,15 @@ def validate(config, release):
             raise ValueError(
                 "Production services require isolated names and restricted privileges"
             )
-        if service.get("network_mode") != ("none" if name == "engine" else None):
+        if service.get("network_mode"):
             raise ValueError("Unexpected network mode")
         for mount in service.get("volumes", []):
             path = Path(mount["source"])
-            proxy_config = (
-                name == "proxy"
-                and path == release / "deploy/nginx.conf"
-                and mount.get("read_only")
-                and mount["target"] == "/etc/nginx/conf.d/default.conf"
-            )
             if mount["type"] != "bind" or not (
-                proxy_config or (DATA in path.parents and ".." not in path.parts)
+                (path == DATA or DATA in path.parents) and ".." not in path.parts
             ):
                 raise ValueError("Unexpected persistent or configuration mount")
-    env = services["api"]["environment"]
+    env = services["app"]["environment"]
     required = (
         "OWNER_EMAIL",
         "SMTP_USER",
@@ -89,8 +72,6 @@ def validate(config, release):
         "PUBLIC_ORIGIN",
     )
     missing = [key for key in required if not (env.get(key) or "").strip()]
-    if not (services["redis"]["environment"].get("REDIS_PASSWORD") or "").strip():
-        missing.append("REDIS_PASSWORD")
     if missing:
         raise ValueError("Missing VPS settings: " + ", ".join(missing))
     try:

@@ -150,10 +150,10 @@ def test_desktop_mobile_and_guest_job(database, pdf, monkeypatch):
             database.settings.update_one({"_id": "site"}, {"$set": {"maintenance": True}})
             try:
                 tab.context.clear_cookies()
-                tab.goto(origin + "/login?next=%2Fadmin")
-                tab.get_by_label("Email address").fill(email)
+                tab.goto(origin + "/admin")
+                tab.get_by_label("Email", exact=True).fill(email)
                 tab.get_by_label("Password", exact=True).fill(password)
-                tab.locator("#auth button[type=submit]").click()
+                tab.locator("#admin-login button[type=submit]").click()
                 expect(tab).to_have_url(origin + "/admin")
             finally:
                 database.settings.update_one({"_id": "site"}, {"$set": {"maintenance": False}})

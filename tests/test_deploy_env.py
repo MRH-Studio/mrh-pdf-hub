@@ -16,7 +16,7 @@ def test_new_install_creates_internal_keys_once(tmp_path):
     original = path.read_bytes()
     values = dict(line.split("=", 1) for line in original.decode().splitlines() if "=" in line)
     Fernet(values["DATA_KEY"])
-    assert len(values["REDIS_PASSWORD"]) == 64
+    assert "REDIS_PASSWORD" not in values
     assert values["PUBLIC_ORIGIN"] == values["MONGO_URI"] == ""
     if os.name == "posix":
         assert path.stat().st_mode & 0o777 == 0o600

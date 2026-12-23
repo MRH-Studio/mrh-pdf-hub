@@ -16,6 +16,23 @@ make_private() {
         test "$(stat -c %u "$path")" = "${owner%:*}" || { echo "Review existing ownership: $path"; exit 1; }
     fi
 }
-make_private Database/Redis 999:999
-for dir in Users PDF Payments Receipts Workflows Support Branding Config Logs Backups/MongoDB; do make_private "$dir" 10001:10001; done
-for dir in PDF/Guest PDF/Users Payments/payment-qr Support/Attachments Config/ipc Logs/Application Logs/Security Logs/Workers; do make_private "$dir" 10001:10001; done
+move_legacy() {
+    old="$root/$1"; target="$root/$2"
+    if [[ -d "$old" && ! -e "$target" ]]; then
+        mkdir -p "$(dirname "$target")"
+        mv "$old" "$target"
+    elif [[ -d "$old" && -d "$target" ]]; then
+        cp -a "$old"/. "$target"/
+        rm -rf -- "$old"
+    fi
+}
+for dir in uploads images pdfs receipts settings; do make_private "$dir" 10001:10001; done
+move_legacy PDF pdfs
+move_legacy Users uploads/users
+move_legacy Payments receipts/payments
+move_legacy Receipts receipts
+move_legacy Support uploads/support
+move_legacy Branding images/branding
+move_legacy Workflows settings/workflows
+move_legacy Config settings/config
+rm -rf -- "$root/Logs" "$root/Database" "$root/Backups"

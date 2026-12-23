@@ -185,13 +185,10 @@ def verify_target(env):
 
 
 def verify_render(config, selected):
-    for name in ("api", "migrate", "backup"):
-        env = config["services"][name]["environment"]
-        for key, value in selected.items():
-            if name == "backup" and key != "MONGO_URI":
-                continue
-            if env.get(key) != value:
-                raise SystemExit(f"Compose changed {key} for {name}. Stopping.")
+    env = config["services"]["app"]["environment"]
+    for key, value in selected.items():
+        if env.get(key) != value:
+            raise SystemExit(f"Compose changed {key} for app. Stopping.")
     print("Effective settings from Actions:", ", ".join(sorted(selected)) or "none")
     print(
         "Effective settings from VPS:",

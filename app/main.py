@@ -1,5 +1,6 @@
 import html
 import json
+import threading
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -20,6 +21,31 @@ app = FastAPI(
     docs_url=None,
     redoc_url=None,
 )
+
+
+@app.on_event("startup")
+def start_background_workers():
+    from . import worker
+
+    stop = threading.Event()
+    app.state.background_stop = stop
+    app.state.background = [
+        threading.Thread(
+            target=worker.main,
+            args=(role, stop),
+            name="mrh-" + role,
+            daemon=True,
+        )
+        for role in ("worker", "housekeeping")
+    ]
+    for thread in app.state.background:
+        thread.start()
+
+
+@app.on_event("shutdown")
+def stop_background_workers():
+    if hasattr(app.state, "background_stop"):
+        app.state.background_stop.set()
 
 
 class BodyLimit:
@@ -64,7 +90,7 @@ app.add_middleware(BodyLimit)
 @app.middleware("http")
 async def boundaries(request, call_next):
     path = request.url.path
-    if path in ("/admin", "/api/admin") or path.startswith(("/admin/", "/api/admin/")):
+    if path == "/api/admin" or path.startswith("/api/admin/"):
         try:
             await run_in_threadpool(identity.admin, request)
         except HTTPException as denied:
@@ -161,7 +187,6 @@ def live():
 @app.get("/health/ready")
 def ready():
     db.command("ping")
-    import os
 
     if hasattr(app.state, "background"):
         import socket
@@ -175,17 +200,6 @@ def ready():
             "seen": {"$gte": now() - timedelta(seconds=90)},
         }) != 2:
             raise HTTPException(503, "Waiting for worker heartbeats.")
-    if os.getenv("PREVIEW_QUEUE") == "mongo":
-        config()
-        return {"status": "ready", "queue": "disposable local preview"}
-    from redis.exceptions import RedisError
-
-    from .store import queue
-
-    try:
-        queue.ping()
-    except RedisError:
-        raise HTTPException(503, "Queue unavailable.")
     config()
     return {"status": "ready"}
 
@@ -205,7 +219,7 @@ def policy(name: str):
 def brand_image(name: str):
     if name not in ("brand", "favicon", "toolkit"):
         raise HTTPException(404, "Unknown branding image.")
-    file = ROOT / "Branding" / (name + ".png")
+    file = ROOT / "images" / "branding" / (name + ".png")
     return FileResponse(file if file.is_file() and not file.is_symlink() else WEB / "assets" / file.name)
 
 
@@ -281,7 +295,12 @@ def shell(path: str, request: Request):
     path = path.rstrip("/")
     private = path in PRIVATE or path.startswith(("payment-status/", "job/"))
     if path == "admin" or path.startswith("admin/"):
-        actor = identity.admin(request)
+        try:
+            actor = identity.admin(request)
+        except HTTPException as denied:
+            if denied.status_code in (401, 403):
+                return FileResponse(WEB / "admin-login.html")
+            raise
         from .store import audit
 
         audit("Admin console opened", actor)

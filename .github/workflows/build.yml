@@ -1,0 +1,59 @@
+name: Build and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mrh-pdf-hub-production
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: self-hosted
+    environment: production
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Validate production inputs
+        env:
+          MRH_DEPLOY_PUBLIC_HOSTNAME: ${{ vars.PDF_HUB_PUBLIC_HOSTNAME }}
+          MRH_DEPLOY_PUBLIC_ORIGIN: ${{ secrets.PUBLIC_ORIGIN }}
+          MRH_DEPLOY_MONGO_URI: ${{ secrets.MONGO_URI }}
+          MRH_DEPLOY_ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          MRH_DEPLOY_OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+          MRH_DEPLOY_SMTP_USER: ${{ secrets.SMTP_USER }}
+          MRH_DEPLOY_SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MRH_DEPLOY_NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: python3 -m deploy.preflight --stage
+      - name: Run focused validation
+        run: |
+          npm ci --ignore-scripts
+          npm run lint
+          npm run typecheck
+          npm run build
+          python3 -m pip install -r requirements-dev.txt
+          python3 -m pip check
+          python3 -m pytest -q tests/test_preflight.py tests/test_deploy_env.py tests/test_service.py
+          bash deploy/check-rollback.sh
+      - name: Build the production image on the VPS
+        run: bash deploy/images.sh build
+      - name: Deploy with rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MRH_DEPLOY_PUBLIC_HOSTNAME: ${{ vars.PDF_HUB_PUBLIC_HOSTNAME }}
+          MRH_DEPLOY_PUBLIC_ORIGIN: ${{ secrets.PUBLIC_ORIGIN }}
+          MRH_DEPLOY_MONGO_URI: ${{ secrets.MONGO_URI }}
+          MRH_DEPLOY_ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          MRH_DEPLOY_OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+          MRH_DEPLOY_SMTP_USER: ${{ secrets.SMTP_USER }}
+          MRH_DEPLOY_SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MRH_DEPLOY_NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: python3 -m deploy.runtime "$GITHUB_SHA"

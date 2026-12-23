@@ -141,13 +141,14 @@ def test_owner_boundary(client, owner_auth, database, monkeypatch):
         "/api/admin/overview",
         "/api/admin/settings",
     ]:
-        assert client.get(path).status_code == 403
+        expected = 200 if path.startswith("/admin") else 403
+        assert client.get(path).status_code == expected
         for h in (
             {"Cf-Access-Jwt-Assertion": "invalid"},
             {"Cookie": "mrh_session=forged"},
             {"Cf-Access-Authenticated-User-Email": "owner@example.invalid"},
         ):
-            assert client.get(path, headers=h).status_code == 403
+            assert client.get(path, headers=h).status_code == expected
         assert client.get(path, headers=owner_auth()).status_code == 200
 
     import os

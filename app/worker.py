@@ -16,7 +16,6 @@ from cryptography.fernet import InvalidToken
 from fastapi import HTTPException
 from pymongo import ReturnDocument
 from pymongo.errors import PyMongoError
-from redis.exceptions import RedisError
 
 from .capacity import worker_slots
 from .events import event
@@ -24,7 +23,7 @@ from .identity import unseal
 from .inference import document_answer
 from .jobs import entitlement, finish, manifest
 from .office import office_template
-from .store import config, db, now, private_path, queue, transaction
+from .store import config, db, now, private_path, transaction
 from .tool_types import AI, OFFICE
 
 
@@ -329,19 +328,9 @@ def main(role=None, stop=None):
                     if office_busy:
                         criteria["tool"] = {"$nin": list(OFFICE)}
                     job = None
-                    if os.getenv("PREVIEW_QUEUE") != "mongo":
-                        try:
-                            value = queue.lpop("pdf:" + group)
-                        except RedisError:
-                            value = None
-                        if value and value.decode() not in active:
-                            job = db.jobs.find_one(
-                                {**criteria, "_id": value.decode()}, {"tool": 1}
-                            )
-                    if not job:
-                        job = db.jobs.find_one(
-                            criteria, {"tool": 1}, sort=[("created", 1)]
-                        )
+                    job = db.jobs.find_one(
+                        criteria, {"tool": 1}, sort=[("created", 1)]
+                    )
                     if job:
                         identifier = job["_id"]
                         active[identifier] = (

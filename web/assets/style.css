@@ -10,6 +10,8 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 78px;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 body {
   --ink: #10132e;
@@ -28,6 +30,12 @@ body {
     Arial,
     sans-serif;
   -webkit-font-smoothing: antialiased;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+img,
+svg {
+  max-width: 100%;
 }
 body.dark {
   --ink: #f1f2ff;
@@ -1231,12 +1239,14 @@ pre {
   .topbar {
     padding: 7px 12px;
     min-height: 54px;
+    min-width: 0;
   }
   .brand img {
     width: 117px;
   }
   .top-actions {
     gap: 3px;
+    min-width: 0;
   }
   .top-actions .btn {
     font-size: 12px;
@@ -1262,7 +1272,7 @@ pre {
     padding: 0 4px;
   }
   .hero h1 {
-    font-size: 42px;
+    font-size: clamp(34px, 12vw, 42px);
   }
   .hero-copy > p {
     font-size: 15px;
@@ -1409,10 +1419,25 @@ pre {
   .admin-grid aside {
     display: flex;
     overflow: auto;
+    max-width: 100%;
   }
   .admin-grid aside button {
     width: auto;
     white-space: nowrap;
+  }
+  .page {
+    padding-inline: 16px;
+  }
+  .panel,
+  .plan {
+    min-width: 0;
+  }
+  .fields {
+    grid-template-columns: 1fr;
+  }
+  .actions,
+  .filters {
+    max-width: 100%;
   }
 }
 @media (max-width: 390px) {

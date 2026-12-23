@@ -7,11 +7,6 @@ case "$1" in
     build)
         docker build --target runtime --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag "$image" .
         docker run --rm --network none "$image" sh -ec '
-            redis-server --version
-            redis-cli --version
-            nginx -t
-            mongodump --version
-            mongorestore --version
             soffice --version
             tesseract --list-langs | grep -Fx hin
             java -jar "$VERAPDF_CLI" --version'

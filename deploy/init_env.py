@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def create(path, production=False):
     values = {
-        "REDIS_PASSWORD": secrets.token_hex(32),
         "DATA_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
     }
     if production:

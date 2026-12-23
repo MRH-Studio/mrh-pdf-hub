@@ -38,9 +38,7 @@ def memory_usage(membership, root=Path("/sys/fs/cgroup")):
 
 
 def sample(invoke, require_ready=True, compact=False):
-    expected = {"api", "worker", "housekeeping", "backup", "redis", "proxy", "engine"}
-    if compact:
-        expected -= {"worker", "housekeeping"}
+    expected = {"app"}
     ids = invoke("ps", "-q", *sorted(expected), capture=True).stdout.split()
     if len(ids) != len(expected):
         raise RuntimeError("Missing PDF Hub runtime container")
@@ -99,11 +97,10 @@ def verify_stability(invoke):
         invoke(
             "exec",
             "-T",
-            "proxy",
-            "wget",
-            "-qO",
-            "/dev/null",
-            "http://127.0.0.1:8080/health/ready",
+            "app",
+            "python",
+            "-c",
+            "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)",
         )
         if stable == 3:
             return

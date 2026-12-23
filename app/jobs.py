@@ -1,7 +1,5 @@
 import asyncio
 import json
-import logging
-import os
 import re
 from datetime import timedelta
 from zoneinfo import ZoneInfo
@@ -11,7 +9,6 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import Field
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
-from redis.exceptions import RedisError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as ParsedFile
 from starlette.formparsers import MultiPartException, MultiPartParser
@@ -27,7 +24,6 @@ from .store import (
     digest,
     now,
     private_path,
-    queue,
     tier,
     transaction,
     uid,
@@ -461,11 +457,6 @@ def store_job(owner, user, settings, request, tool, options, files):
             {"_id": identifier, "state": "uploading"},
             {"$set": {"state": "queued", "heartbeat": now()}},
         )
-        try:
-            if os.getenv("PREVIEW_QUEUE") != "mongo":
-                queue.rpush("pdf:" + group, identifier)
-        except RedisError:
-            logging.getLogger(__name__).warning('Queue notification unavailable; worker will reconcile from MongoDB.')
     except Exception:
         finish(identifier, "failed", "Upload failed.", expected=("uploading", "queued"))
         raise

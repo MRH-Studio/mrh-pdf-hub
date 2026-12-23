@@ -19,11 +19,9 @@ HOST_RESERVE = 80
 
 
 def budget(services):
-    # Use the full resident cgroup limits. The migration runs before the API.
-    active = {k: v for k, v in services.items() if k != "migrate"}
     hard = 0
     spill = 0
-    for name, service in active.items():
+    for name, service in services.items():
         limit = int(service["mem_limit"])
         reserved = int(service["mem_reservation"])
         combined = int(service["memswap_limit"])
@@ -31,12 +29,7 @@ def budget(services):
             raise ValueError("Invalid memory limits for " + name)
         hard += limit
         spill += combined - limit
-    # Redis and engine can already be running during the one-shot migration.
-    startup = sum(int(services[k]["mem_limit"]) for k in ("migrate", "engine", "redis"))
-    spill += int(services["migrate"]["memswap_limit"]) - int(
-        services["migrate"]["mem_limit"]
-    )
-    return max(hard, startup) // MIB + HOST_RESERVE, spill // MIB
+    return hard // MIB + HOST_RESERVE, spill // MIB
 
 
 def read_memory():
@@ -121,14 +114,6 @@ def render(env_file):
             "mrh-pdf-hub",
             "-f",
             "-",
-            "-f",
-            str(SOURCE / "compose.low-memory.yaml"),
-            "-f",
-            str(SOURCE / "compose.compact.yaml"),
-            "-f",
-            str(SOURCE / "compose.production.yaml"),
-            "--profile",
-            "production",
             "config",
             "--format",
             "json",

@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi import HTTPException
-from redis import Redis
 
 from .atlas import connect, settings
 
@@ -20,11 +19,6 @@ if not ORIGIN:
 atlas_uri, database_name = settings()
 mongo = connect(atlas_uri)
 db = mongo[database_name]
-queue = Redis.from_url(
-    os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0"),
-    socket_connect_timeout=3,
-    socket_timeout=4,
-)
 
 
 def now():
@@ -40,6 +34,19 @@ def digest(value):
 
 
 def private_path(relative):
+    relative = Path(relative)
+    legacy = {
+        "PDF": "pdfs",
+        "Users": "uploads/users",
+        "Payments": "receipts/payments",
+        "Receipts": "receipts",
+        "Support": "uploads/support",
+        "Branding": "images/branding",
+        "Workflows": "settings/workflows",
+        "Config": "settings/config",
+    }
+    if relative.parts and relative.parts[0] in legacy:
+        relative = Path(legacy[relative.parts[0]], *relative.parts[1:])
     path = (ROOT / relative).resolve()
     if path == ROOT or not path.is_relative_to(ROOT):
         raise ValueError("Invalid storage path")

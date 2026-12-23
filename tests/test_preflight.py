@@ -11,28 +11,19 @@ from deploy.production_config import SERVICES, validate
 
 
 def services():
-    reservations = {
-        "engine": (16, 96, 512),
-        "api": (64, 128, 256),
-        "redis": (8, 16, 32),
-        "backup": (16, 24, 176),
-        "proxy": (6, 12, 24),
-    }
-    output = {}
-    for name in SERVICES:
-        reserved, cap, combined = reservations.get(name, (64, 96, 144))
-        output[name] = {
+    output = {
+        "app": {
             "environment": {},
-            "mem_reservation": reserved * preflight.MIB,
-            "mem_limit": cap * preflight.MIB,
-            "memswap_limit": combined * preflight.MIB,
+            "mem_reservation": 500 * preflight.MIB,
+            "mem_limit": 700 * preflight.MIB,
+            "memswap_limit": 700 * preflight.MIB,
         }
-    output["engine"]["network_mode"] = "none"
-    output["proxy"]["ports"] = [
+    }
+    output["app"]["ports"] = [
         {
             "host_ip": "127.0.0.1",
             "published": "18746",
-            "target": 8080,
+            "target": 8000,
             "protocol": "tcp",
         }
     ]
@@ -42,9 +33,9 @@ def services():
 def test_swap_cannot_replace_working_ram():
     host = {"MemAvailable": 231, "MemTotal": 952, "SwapFree": 18227, "SwapTotal": 19456}
     assert preflight.capacity_errors(services(), host, {}) == [
-        "Physical RAM shortfall: 125 MiB"
+        "Physical RAM shortfall: 549 MiB"
     ]
-    host["MemAvailable"] = 356
+    host["MemAvailable"] = 780
     assert not preflight.capacity_errors(services(), host, {})
     assert preflight.capacity_errors(services(), host, {"full": 2})
     host["SwapFree"] = 0
@@ -55,14 +46,11 @@ def test_configuration_reports_names_only(monkeypatch, tmp_path):
     config = {
         "name": "mrh-pdf-hub",
         "services": services(),
-        "networks": {
-            name: {"name": "mrh-pdf-hub_" + name}
-            for name in ("private", "ingress", "outbound")
-        },
+        "networks": {"default": {"name": "mrh-pdf-hub_default"}},
     }
-    config["services"]["api"]["environment"]["SMTP_PASSWORD"] = "private-fixture"
-    config["services"]["api"]["volumes"] = [
-        {"type": "bind", "source": "/home/mrh123/data/Project-2/PDF"}
+    config["services"]["app"]["environment"]["SMTP_PASSWORD"] = "private-fixture"
+    config["services"]["app"]["volumes"] = [
+        {"type": "bind", "source": "/home/mrh123/data/Project-2"}
     ]
     monkeypatch.setenv("MONGO_URI", "unrelated-host-setting")
 
@@ -107,11 +95,11 @@ def test_private_origin_only():
     cfg = services()
     validate_ports(cfg)
     for invalid in ("0.0.0.0", "::", ""):
-        cfg["proxy"]["ports"][0]["host_ip"] = invalid
+        cfg["app"]["ports"][0]["host_ip"] = invalid
         with pytest.raises(ValueError):
             validate_ports(cfg)
     cfg = services()
-    cfg["api"]["ports"] = cfg["proxy"]["ports"]
+    cfg["app"]["ports"][0]["host_ip"] = "0.0.0.0"
     with pytest.raises(ValueError):
         validate_ports(cfg)
 
@@ -173,10 +161,9 @@ def test_deploy_inputs(monkeypatch, capsys):
     assert selected["SMTP_PASSWORD"] == "secret$fixture"
     verify_target(selected)
     cfg = {"services": services()}
-    for name in ("api", "migrate", "backup"):
-        cfg["services"][name]["environment"].update(selected)
+    cfg["services"]["app"]["environment"].update(selected)
     verify_render(cfg, selected)
-    cfg["services"]["api"]["environment"]["MONGO_URI"] = "wrong"
+    cfg["services"]["app"]["environment"]["MONGO_URI"] = "wrong"
     with pytest.raises(SystemExit, match="Compose changed MONGO_URI"):
         verify_render(cfg, selected)
     assert "fixture" not in capsys.readouterr().out
@@ -187,8 +174,8 @@ def test_deploy_inputs(monkeypatch, capsys):
 
 
 def test_compact_capacity_recovers_only_after_two_safe_samples(monkeypatch):
-    host = {"MemAvailable": 370, "MemTotal": 952, "SwapFree": 19141, "SwapTotal": 20479}
-    assert preflight.budget(services())[0] == 356
+    host = {"MemAvailable": 780, "MemTotal": 952, "SwapFree": 19141, "SwapTotal": 20479}
+    assert preflight.budget(services())[0] == 780
     assert not preflight.capacity_errors(services(), host, {})
     assert preflight.capacity_errors(services(), host, {"some": 5}, stage=True)
     monkeypatch.setattr(preflight.time, "sleep", lambda _n: None)
