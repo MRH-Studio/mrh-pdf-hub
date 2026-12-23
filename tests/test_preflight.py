@@ -43,6 +43,7 @@ def test_swap_cannot_replace_working_ram():
 
 
 def test_configuration_reports_names_only(monkeypatch, tmp_path):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     config = {
         "name": "mrh-pdf-hub",
         "services": services(),
