@@ -254,7 +254,7 @@ def main():
     config = render(env_file)
     stage = sys.argv[1:] in (["--stage"], ["--initialize"])
     services = config["services"]
-    env = services["api"]["environment"]
+    env = services["app"]["environment"]
     verify_target(env)
     errors = docker_errors()
     if not stage:
