@@ -20,8 +20,9 @@ recover() {
 }
 trap recover ERR INT TERM HUP
 if [[ -n $oldids ]]; then
-    "${previous[@]}" stop proxy api backup
+    "${previous[@]}" stop
 fi
+python3 -m deploy.preflight
 check_stack "${candidate[@]}"
 ln -s "$release/images.yml" "$release/active.next"
 mv -Tf "$release/active.next" "$active"

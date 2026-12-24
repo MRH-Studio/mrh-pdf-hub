@@ -38,7 +38,7 @@ fi
 current_main=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
 [[ $current_main == "$sha" ]] || { echo "Main changed before Atlas initialization"; exit 1; }
 python3 -m deploy.preflight --initialize
-python3 -m deploy.preflight
+python3 -m deploy.preflight --stage
 for kind in container network volume; do
     count=$(docker "$kind" ls -q | wc -l)
     echo "$count existing Docker $kind objects"
