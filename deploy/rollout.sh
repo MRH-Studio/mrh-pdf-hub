@@ -95,11 +95,9 @@ for mount in json.load(sys.stdin):
         sys.exit("Unexpected existing project mount")' "$data" "$previous_source/deploy/nginx.conf"
         [[ $(docker inspect -f '{{.Image}}' "$id") == "$previous_image" ]]
     done
-    if [[ -f "$previous_source/compose.production.yaml" ]]; then
-        "${previous[@]}" exec -T api cat /srv/mrh/app/migrate.py | cmp -s - app/migrate.py || { echo "Migration change requires staged compatibility review"; exit 1; }
-    else
-        "${previous[@]}" exec -T app cat /srv/mrh/app/migrate.py | cmp -s - app/migrate.py || { echo "Migration change requires staged compatibility review"; exit 1; }
-    fi
+    docker run --rm --network none --entrypoint cat "$previous_image" /srv/mrh/app/migrate.py |
+        cmp -s - app/migrate.py ||
+        { echo "Migration change requires staged compatibility review"; exit 1; }
 fi
 # The scanned image sees only Project-2. prepare.sh creates missing directories
 # and rejects mismatched ownership instead of changing existing permissions.
