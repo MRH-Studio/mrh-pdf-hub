@@ -1,18 +1,3 @@
-"""Read-only production admission checks. Only fixed setting names reach the log."""
-
-import json
-import os
-import re
-import socket
-import subprocess
-import sys
-import time
-from pathlib import Path
-
-from deploy.production_config import validate
-from deploy.runtime import KEYS, backend_port, overrides, verify_render, verify_target
-
-from deploy.paths import ROOT, DATA
 SOURCE = Path(__file__).resolve().parents[1]
 MIB = 1024 * 1024
 HOST_RESERVE = 80
@@ -37,3 +22,28 @@ def read_memory():
     for line in Path("/proc/meminfo").read_text().splitlines():
         key, _, value = line.partition(":")
         if key in ("MemAvailable", "MemTotal", "SwapFree", "SwapTotal"):
+            values[key] = int(value.split()[0]) // 1024
+    pressure = Path("/proc/pressure/memory")
+    stalls = {}
+    if pressure.exists():
+        for line in pressure.read_text().splitlines():
+            kind, average, *_ = line.split()
+            stalls[kind] = float(average.split("=")[1])
+    return values, stalls
+
+
+def pressure_high(stalls):
+    return stalls.get("some", 0) >= 20 or stalls.get("full", 0) >= 10
+
+
+def capacity_errors(services, memory, stalls, stage=False, check_pressure=True):
+    required, spill = budget(services)
+    if stage:
+        # Import and the standalone, capped database task run without the stack.
+        required, spill = HOST_RESERVE + 112, 64
+    available = memory["MemAvailable"]
+    print(
+        f"RAM available {available}/{memory['MemTotal']} MiB, required {required} MiB "
+        f"including {HOST_RESERVE} MiB headroom. Swap free {memory['SwapFree']}/{memory['SwapTotal']} MiB."
+    )
+    errors = []
