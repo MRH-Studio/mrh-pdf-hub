@@ -12,6 +12,14 @@ recover() {
     set +e
     # Remove only the candidate app; leave legacy services and volumes intact.
     if [[ ${candidate_started:-0} == 1 ]]; then
+        echo "::group::Application failure diagnostics"
+        "${candidate[@]}" ps -a || true
+        "${candidate[@]}" logs --no-color --tail 150 app || true
+        cid=$("${candidate[@]}" ps -aq app)
+        if [[ -n "$cid" ]]; then
+            docker inspect --format '{{json .State}}' "$cid" || true
+        fi
+        echo "::endgroup::"
         "${candidate[@]}" rm -sf app || echo "::error::Candidate cleanup failed"
     fi
     if [[ -n $oldids ]]; then
