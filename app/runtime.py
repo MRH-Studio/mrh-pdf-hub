@@ -17,7 +17,7 @@ def main():
         port=8000,
         workers=1,
         limit_concurrency=12,
-        no_access_log=True,
+        access_log=True,
         proxy_headers=False,
     )
 
