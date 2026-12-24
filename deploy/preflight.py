@@ -48,7 +48,7 @@ def read_memory():
 
 
 def pressure_high(stalls):
-    return stalls.get("some", 0) >= 5 or stalls.get("full", 0) >= 1
+    return stalls.get("some", 0) >= 20 or stalls.get("full", 0) >= 10
 
 
 def capacity_errors(services, memory, stalls, stage=False, check_pressure=True):

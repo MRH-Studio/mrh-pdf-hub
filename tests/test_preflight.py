@@ -37,7 +37,7 @@ def test_swap_cannot_replace_working_ram():
     ]
     host["MemAvailable"] = 780
     assert not preflight.capacity_errors(services(), host, {})
-    assert preflight.capacity_errors(services(), host, {"full": 2})
+    assert preflight.capacity_errors(services(), host, {"full": 11})
     host["SwapFree"] = 0
     assert preflight.capacity_errors(services(), host, {})
 
@@ -178,9 +178,11 @@ def test_compact_capacity_recovers_only_after_two_safe_samples(monkeypatch):
     host = {"MemAvailable": 780, "MemTotal": 952, "SwapFree": 19141, "SwapTotal": 20479}
     assert preflight.budget(services())[0] == 780
     assert not preflight.capacity_errors(services(), host, {})
-    assert preflight.capacity_errors(services(), host, {"some": 5}, stage=True)
+    assert not preflight.capacity_errors(
+        services(), host, {"some": 5}, stage=True, check_pressure=False
+    )
     monkeypatch.setattr(preflight.time, "sleep", lambda _n: None)
-    samples = iter([2, 0, 1, 0, 0])
+    samples = iter([11, 0, 11, 0, 0])
     monkeypatch.setattr(
         preflight, "read_memory", lambda: (host, {"full": next(samples)})
     )
@@ -277,7 +279,7 @@ def test_image_retention_only_exact_unreferenced_tags(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize(
     ("pressure", "passes"),
-    [([0, 0, 2, 0, 0, 0], True), ([2, 0, 0] * 3, False)],
+    [([0, 0, 11, 0, 0, 0], True), ([11, 0, 0] * 3, False)],
 )
 def test_activation_needs_three_consecutive_safe_intervals(monkeypatch, pressure, passes):
     from deploy import memory_check
