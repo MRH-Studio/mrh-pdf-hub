@@ -65,7 +65,24 @@ def main():
         raise SystemExit(
             f"Atlas operation denied or failed (code {exc.code}). Check database privileges."
         ) from None
-    except (ValueError, PyMongoError, OSError):
+    except (ValueError, PyMongoError, OSError) as exc:
+        import re
+        from urllib.parse import urlsplit, unquote
+
+        detail = str(exc)
+        uri = os.getenv("MONGO_URI", "")
+        if uri:
+            detail = detail.replace(uri, "[REDACTED]")
+            try:
+                parsed = urlsplit(uri)
+                for value in (parsed.username, parsed.password):
+                    if value:
+                        detail = detail.replace(value, "[REDACTED]")
+                        detail = detail.replace(unquote(value), "[REDACTED]")
+            except ValueError:
+                detail = "[Details suppressed]"
+        detail = re.sub(r"mongodb(?:\+srv)?://[^\s]+", "[REDACTED]", detail)
+        print(f"Atlas exception: {type(exc).__name__}: {detail}", file=sys.stderr)
         raise SystemExit(
             "Atlas setup failed. Check the SRV URI, TLS and database access."
         ) from None
