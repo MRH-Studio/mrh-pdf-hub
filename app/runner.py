@@ -133,7 +133,16 @@ def main():
             else "This file could not be processed by the document engine."
         )
         print(json.dumps({"error": message}))
-        raise SystemExit(1) from exc
+        import traceback
+        frame = traceback.extract_tb(exc.__traceback__)[-1]
+        print(
+            f"Worker error: {type(exc).__name__} at "
+            f"{Path(frame.filename).name}:{frame.lineno} "
+            f"in {frame.name}",
+            file=sys.stderr,
+            flush=True,
+        )
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

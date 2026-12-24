@@ -55,7 +55,7 @@ def execute_bounded(payload):
         [sys.executable, "-m", "app.runner"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
+        stderr=None,
         start_new_session=os.name == "posix",
     )
     raw = json.dumps(payload).encode()
