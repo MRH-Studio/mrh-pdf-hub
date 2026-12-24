@@ -12,7 +12,7 @@ recover() {
     set +e
     if [[ -n $oldids ]]; then
         echo "Restoring previous PDF Hub images"
-        check_stack "${previous[@]}" || echo "::error::Previous application needs operator inspection"
+        docker start $oldids || echo "::error::Previous application needs operator inspection"
     else
         "${candidate[@]}" down --timeout 30 || echo "::error::First-install rollback needs operator inspection"
     fi

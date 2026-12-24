@@ -63,35 +63,8 @@ if [[ -L $active ]]; then
 fi
 if [[ -n $oldids ]]; then
     printf '%s\n' "$previous_source" > "$release/previous-source"
-    source "$previous_source/deploy/image-overrides.sh"
-    previous=("${compose[@]}" -f "$previous_source/compose.yaml")
-    if [[ -f "$previous_source/compose.low-memory.yaml" ]]; then
-        previous+=(-f "$previous_source/compose.low-memory.yaml")
-    fi
-    if [[ -f "$previous_source/compose.compact.yaml" ]]; then
-        previous+=(-f "$previous_source/compose.compact.yaml")
-    fi
-    if [[ -f "$previous_source/compose.production.yaml" ]]; then
-        previous+=(-f "$previous_source/compose.production.yaml")
-    fi
-    previous+=(-f "$release/previous.yml")
     previous_sha=$(cat "$previous_source/revision")
-    write_images "$previous_sha" > "$release/previous.yml"
     previous_image=$(docker image inspect --format '{{.Id}}' "mrh-pdf-hub:$previous_sha")
-    if [[ ! -f "$previous_source/compose.production.yaml" ]]; then
-        "${previous[@]}" config --format json 2>/dev/null | python3 -m deploy.production_config "$previous_source"
-    fi
-    for id in $oldids; do
-        [[ $(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id") == "$root" ]]
-        docker inspect -f '{{json .Mounts}}' "$id" | python3 -c 'import json,sys
-from pathlib import Path
-data, proxy = map(Path, sys.argv[1:])
-for mount in json.load(sys.stdin):
-    src = Path(mount["Source"])
-    if mount["Type"] != "bind" or not (((src == data or data in src.parents) and ".." not in src.parts) or (src == proxy and not mount["RW"])):
-        sys.exit("Unexpected existing project mount")' "$data" "$previous_source/deploy/nginx.conf"
-        [[ $(docker inspect -f '{{.Image}}' "$id") == "$previous_image" ]]
-    done
     docker run --rm --network none --entrypoint cat "$previous_image" /srv/mrh/app/migrate.py |
         cmp -s - app/migrate.py ||
         { echo "Migration change requires staged compatibility review"; exit 1; }

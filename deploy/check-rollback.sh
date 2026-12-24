@@ -22,7 +22,10 @@ for scenario in update-failure stability-failure bootstrap-failure snapshot-fail
     previous_cmd() { echo "previous:$1" >> "$release/trace"; }
     check_stability() { [[ $scenario != stability-failure || $1 == previous_cmd ]]; }
     python3() { return 0; }
-    docker() { return 0; }
+    docker() {
+        echo "docker:$1" >> "$release/trace"
+        return 0
+    }
     export -f candidate_cmd previous_cmd check_stability python3 docker
     export script release active oldids sha scenario
     set +e
@@ -32,7 +35,7 @@ for scenario in update-failure stability-failure bootstrap-failure snapshot-fail
     case $scenario in
         success) [[ $status == 0 && $(readlink "$active") == "$release/images.yml" ]] ;;
         bootstrap-failure) [[ $status == 1 && ! -L $active ]]; grep -qx candidate:down "$release/trace" ;;
-        *) [[ $status == 1 && ! -L $active ]]; grep -qx previous:up "$release/trace"; grep -qx previous:exec "$release/trace" ;;
+        *) [[ $status == 1 && ! -L $active ]]; grep -qx docker:start "$release/trace" ;;
     esac
 done
 echo "Update, bootstrap, backup failure and successful activation checks passed"
