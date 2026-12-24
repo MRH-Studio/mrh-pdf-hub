@@ -22,7 +22,8 @@ for scenario in update-failure stability-failure bootstrap-failure snapshot-fail
     previous_cmd() { echo "previous:$1" >> "$release/trace"; }
     check_stability() { [[ $scenario != stability-failure || $1 == previous_cmd ]]; }
     python3() { return 0; }
-    export -f candidate_cmd previous_cmd check_stability python3
+    docker() { return 0; }
+    export -f candidate_cmd previous_cmd check_stability python3 docker
     export script release active oldids sha scenario
     set +e
     bash -Eeuo pipefail -c 'candidate=(candidate_cmd); previous=(previous_cmd); source "$script"'
