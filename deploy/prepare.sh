@@ -18,15 +18,17 @@ make_private() {
 }
 move_legacy() {
     old="$root/$1"; target="$root/$2"
-    if [[ -d "$old" && ! -e "$target" ]]; then
-        mkdir -p "$(dirname "$target")"
-        mv "$old" "$target"
-    elif [[ -d "$old" && -d "$target" ]]; then
-        cp -r --no-preserve=all "$old"/. "$target"/
-        chown -R 10001:10001 "$target"
-        chmod -R u+rwX,go-rwx "$target"
-        rm -rf -- "$old"
+    [[ -d "$old" ]] || return 0
+    test "$(realpath -m "$old")" = "$old"
+    test "$(realpath -m "$target")" = "$target"
+    # Preserve originals and never overwrite existing destination files.
+    mkdir -p "$target"
+    if [[ -n $(find "$old" "$target" -type l -print -quit) ]]; then
+        echo "Review symbolic links before migrating $1"; exit 1
     fi
+    cp -rn --no-preserve=all "$old"/. "$target"/
+    chown -R 10001:10001 "$target"
+    chmod -R u+rwX,go-rwx "$target"
 }
 for dir in uploads images pdfs receipts settings; do make_private "$dir" 10001:10001; done
 move_legacy PDF pdfs
@@ -37,4 +39,4 @@ move_legacy Support uploads/support
 move_legacy Branding images/branding
 move_legacy Workflows settings/workflows
 move_legacy Config settings/config
-rm -rf -- "$root/Logs" "$root/Database" "$root/Backups"
+# Legacy Logs, Database and Backups are retained for operator review.

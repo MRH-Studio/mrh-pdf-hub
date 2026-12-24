@@ -24,11 +24,7 @@ docker version >/dev/null
 docker compose version
 test "$(uname -m)" = x86_64
 python3 -m deploy.preflight --stage
-# Keep the active and previous good revisions, including across failed attempts.
-cleanup_images() {
-    python3 -m deploy.image_cleanup "$history" || echo "::warning::Unused PDF Hub tag cleanup deferred"
-}
-trap cleanup_images EXIT
+# Preserve all revision images for explicit operator cleanup.
 if docker image inspect "mrh-pdf-hub:$sha" >/dev/null 2>&1; then
     echo "Using production image built on the self-hosted runner"
 else
@@ -44,7 +40,8 @@ for kind in container network volume; do
     echo "$count existing Docker $kind objects"
 done
 echo "$(ss -Hltn | wc -l) listening TCP endpoints; production uses one validated loopback port"
-oldids=$(docker ps -aq --filter "label=com.docker.compose.project=$project")
+oldids=$(docker ps -q --filter "label=com.docker.compose.project=$project")
+oldapp=$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=app")
 python3 deploy/init_env.py --production "$root" "$data" "${oldids:+installed}"
 compose=(docker compose -p "$project" --project-directory "$root" --env-file "$root/.env" --profile production)
 source "$release/deploy/image-overrides.sh"
@@ -59,7 +56,13 @@ if [[ -L $active ]]; then
     previous_file=$(realpath -e "$active")
     [[ $previous_file == "$history/"*/images.yml ]]
     previous_source=$(dirname "$previous_file")
-    test -n "$oldids"
+fi
+previous=()
+if [[ -n $oldapp && -f "$previous_source/compose.yaml" && -f "$previous_source/images.yml" ]]; then
+    previous=("${compose[@]}" -f "$previous_source/compose.yaml" -f "$previous_source/images.yml")
+fi
+if [[ -n $oldapp && ${#previous[@]} == 0 ]]; then
+    echo "Running app has no recoverable release configuration; refusing replacement"; exit 1
 fi
 if [[ -n $oldids ]]; then
     printf '%s\n' "$previous_source" > "$release/previous-source"

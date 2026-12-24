@@ -10,11 +10,17 @@ check_stack() {
 recover() {
     trap - ERR INT TERM HUP
     set +e
+    # Remove only the candidate app; leave legacy services and volumes intact.
+    if [[ ${candidate_started:-0} == 1 ]]; then
+        "${candidate[@]}" rm -sf app || echo "::error::Candidate cleanup failed"
+    fi
     if [[ -n $oldids ]]; then
-        echo "Restoring previous PDF Hub images"
-        docker start $oldids || echo "::error::Previous application needs operator inspection"
-    else
-        "${candidate[@]}" down --timeout 30 || echo "::error::First-install rollback needs operator inspection"
+        echo "Restoring previously running PDF Hub services"
+        if [[ ${#previous[@]} -gt 0 && ${candidate_started:-0} == 1 ]]; then
+            "${previous[@]}" up -d --no-build --wait --wait-timeout 300 || echo "::error::Previous application needs operator inspection"
+        else
+            docker start $oldids || echo "::error::Previous application needs operator inspection"
+        fi
     fi
     exit 1
 }
@@ -23,6 +29,7 @@ if [[ -n $oldids ]]; then
     docker stop $oldids
 fi
 python3 -m deploy.preflight
+candidate_started=1
 check_stack "${candidate[@]}"
 ln -s "$release/images.yml" "$release/active.next"
 mv -Tf "$release/active.next" "$active"

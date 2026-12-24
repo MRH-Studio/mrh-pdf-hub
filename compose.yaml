@@ -34,10 +34,10 @@ services:
       - "/tmp:size=128m,mode=1777"
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
-    mem_limit: 700m
-    mem_reservation: 500m
-    memswap_limit: 700m
-    cpus: 1.5
+    mem_limit: 256m
+    mem_reservation: 160m
+    memswap_limit: 384m
+    cpus: 0.75
     pids_limit: 128
     healthcheck:
       test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=4)"]

@@ -274,7 +274,7 @@ def main():
                 services,
                 stage,
                 attempts=attempts,
-                check_pressure=sys.argv[1:] != ["--stage"],
+                check_pressure=True,
             )
         )
     if not errors and sys.argv[1:] == ["--initialize"]:

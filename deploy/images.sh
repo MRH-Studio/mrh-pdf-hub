@@ -5,7 +5,10 @@ set -euo pipefail
 image="mrh-pdf-hub:$GITHUB_SHA"
 case "$1" in
     build)
-        docker build --target runtime --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag "$image" .
+        if ! docker image inspect "$image" >/dev/null 2>&1; then
+            docker build --target runtime --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag "$image" .
+        fi
+        [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image") == "$GITHUB_SHA" ]]
         docker run --rm --network none "$image" sh -ec '
             soffice --version
             tesseract --list-langs | grep -Fx hin
