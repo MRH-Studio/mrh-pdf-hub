@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build-and-deploy:
-    runs-on: test-hosted
+    runs-on: self-hosted
     environment: production
     timeout-minutes: 180
     env:
@@ -57,3 +57,4 @@ jobs:
           MRH_DEPLOY_SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           MRH_DEPLOY_NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: python3 -m deploy.runtime "$GITHUB_SHA"
+
