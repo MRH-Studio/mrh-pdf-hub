@@ -22,7 +22,9 @@ move_legacy() {
         mkdir -p "$(dirname "$target")"
         mv "$old" "$target"
     elif [[ -d "$old" && -d "$target" ]]; then
-        cp -a "$old"/. "$target"/
+        cp -r --no-preserve=all "$old"/. "$target"/
+        chown -R 10001:10001 "$target"
+        chmod -R u+rwX,go-rwx "$target"
         rm -rf -- "$old"
     fi
 }
