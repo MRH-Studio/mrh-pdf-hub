@@ -152,7 +152,6 @@ def backend_port(source):
 def overrides(source):
     if (
         source.get("GITHUB_ACTIONS") == "true"
-        and source.get("RUNNER_NAME") == "Public-server-1"
         and not source.get("MRH_DEPLOY_MONGO_URI")
     ):
         raise SystemExit("Production requires the current GitHub MONGO_URI secret.")
@@ -202,5 +201,8 @@ if __name__ == "__main__":
     for key in KEYS:
         env.pop(key, None)
     env.update(overrides(env))
+    from deploy.paths import ROOT, DATA
+    env["MRH_STATE_DIR"] = str(ROOT)
+    env["MRH_DATA_DIR"] = str(DATA)
     env["MRH_PROXY_PORT"] = str(backend_port(env))
     os.execvpe("bash", ["bash", "deploy/rollout.sh", sys.argv[1]], env)

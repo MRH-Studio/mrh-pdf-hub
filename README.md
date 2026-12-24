@@ -6,11 +6,11 @@ The homepage, directory, mega menu, AI menu, conversion and editing categories, 
 
 ## Run locally
 
-Install the pinned Python dependencies and native PDF engines. Set `ATLAS_TEST_URI` in your shell to a dedicated Atlas test credential as described in [deployment](docs/DEPLOYMENT.md). Run `python deploy/preview.py --port 8127` and visit the loopback URL. The preview leases an empty test database, polls it for queued jobs and cleans up its own test data on exit. The Docker stack uses local Redis and Atlas via `MONGO_URI`. The PDF engine has no external network or database credential.
+Install the pinned Python dependencies and native PDF engines. Set `ATLAS_TEST_URI` in your shell to a dedicated Atlas test credential as described in [deployment](docs/DEPLOYMENT.md). Run `python deploy/preview.py --port 8127` and visit the loopback URL. The preview leases an empty test database, polls it for queued jobs and cleans up its own test data on exit. The production stack uses Atlas via `MONGO_URI` and one application container.
 
 ## Production
 
-Route the PDF Hub hostname through the existing Ubuntu tunnel to the loopback proxy, default `http://127.0.0.1:18746`. When a backend port is supplied, the existing connector must use that port. A single release image supplies the isolated runtime containers. The stack contains no tunnel connector. The [deployment guide](docs/DEPLOYMENT.md) covers Atlas initialization with `python -m app.bootstrap`, verified owner login and the 356 MiB compact runtime admission check. [CI/CD](docs/CI-CD.md) describes the separate Atlas test credential and the gated main rollout.
+Route the PDF Hub hostname through the existing Ubuntu tunnel to the loopback proxy, default `http://127.0.0.1:18746`. When a backend port is supplied, the existing connector must use that port. A single release image supplies one runtime container. The stack contains no tunnel connector. The [deployment guide](docs/DEPLOYMENT.md) covers Atlas initialization with `python -m app.bootstrap`, verified owner login and the 356 MiB compact runtime admission check. [CI/CD](docs/CI-CD.md) describes the separate Atlas test credential and the gated main rollout.
 
 ## Product behavior
 
@@ -43,7 +43,7 @@ The [catalog](web/catalog.json) defines all 14 standard and 30 additional Premiu
 
 ## Architecture
 
-The public browser calls a same-origin FastAPI API. MongoDB owns account, financial, job and policy records. Redis carries queue notifications. The worker also scans MongoDB for committed jobs whose Redis notification was interrupted. A weighted rotation services Premium, Free and Guest queues. MongoDB transactions reserve concurrent slots and workflow trials before accepting a job. Successful completion consumes a held trial once. Failed or cancelled jobs release it.
+The public browser calls a same-origin FastAPI API. MongoDB owns account, financial, job and policy records. The worker polls MongoDB for committed jobs. A weighted rotation services Premium, Free and Guest queues. MongoDB transactions reserve concurrent slots and workflow trials before accepting a job. Successful completion consumes a held trial once. Failed or cancelled jobs release it.
 
 On the VPS, document parsing runs in a separate container with networking disabled. The worker submits generated job paths over a private Unix socket. The engine has a read-only container filesystem, bounded scratch storage, process and memory limits, and access to the PDF volume. The engine receives no database, mail or NVIDIA credentials. The worker sends only selected text to the NVIDIA endpoint after consent. Support questions have a separate per-account quota.
 

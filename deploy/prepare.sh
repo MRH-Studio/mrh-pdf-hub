@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-root=/home/mrh123/data/Project-2
+root=${1:?Storage mount required}
 test "$(id -u)" -eq 0 || { echo "Run the storage preparation with sudo"; exit 1; }
 test "$(realpath -m "$root")" = "$root" || { echo "Review the resolved Project-2 path"; exit 1; }
 mkdir -p "$root"
+chmod 711 "$root"
 make_private() {
     path="$root/$1"; owner="$2"
     test "$(realpath -m "$path")" = "$path" || exit 1

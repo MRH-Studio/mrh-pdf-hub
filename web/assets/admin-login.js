@@ -30,6 +30,20 @@ form.addEventListener("submit", async (event) => {
           : "Email or password is incorrect.";
       return;
     }
+    const access = await fetch("/api/admin/overview", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!access.ok) {
+      await fetch("/api/auth/logout", {
+        method: "POST", credentials: "same-origin",
+        headers: { "X-MRH-Request": "1" },
+      });
+      error.textContent = access.status === 403
+        ? "This account is not authorized for administration."
+        : "Administration is temporarily unavailable. Please try again.";
+      return;
+    }
     location.replace("/admin");
   } catch {
     error.textContent = "Login is temporarily unavailable. Please try again.";

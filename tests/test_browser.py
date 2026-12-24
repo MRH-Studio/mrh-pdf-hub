@@ -89,7 +89,7 @@ def test_desktop_mobile_and_guest_job(database, pdf, monkeypatch):
             with tab.expect_download() as download:
                 tab.get_by_role("link", name="Download compressed.pdf").click()
             assert download.value.suggested_filename == "compressed.pdf"
-            for width in (390, 768, 1024, 1440):
+            for width in (320, 360, 390, 768, 1024, 1440):
                 tab.set_viewport_size({"width": width, "height": 850})
                 tab.goto(origin)
                 tab.wait_for_load_state("networkidle")

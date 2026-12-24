@@ -2,8 +2,8 @@
 # Run only on the production runner after the hosted main-commit gates.
 set -Eeuo pipefail
 umask 077
-root=/home/mrh123/apps/mrh-pdf-hub
-data=/home/mrh123/data/Project-2
+root=${MRH_STATE_DIR:?}
+data=${MRH_DATA_DIR:?}
 project=mrh-pdf-hub
 history="$root/.mrh-releases"
 sha=${1:?verified main SHA required}
@@ -28,7 +28,7 @@ python3 -m deploy.preflight --stage
 if docker image inspect "mrh-pdf-hub:$sha" >/dev/null 2>&1; then
     echo "Using production image built on the self-hosted runner"
 else
-    bash deploy/import-images.sh
+    echo "Required locally built image missing"; exit 1
 fi
 [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "mrh-pdf-hub:$sha") == "$sha" ]]
 current_main=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
@@ -78,8 +78,8 @@ mkdir -p "$data"
 [[ $(realpath -e "$data") == "$data" ]]
 docker run -i --rm --memory 32m --memory-swap 32m --read-only --network none --user 0:0 --cap-drop ALL \
     --cap-add DAC_OVERRIDE --cap-add CHOWN --cap-add FOWNER --security-opt no-new-privileges \
-    --mount "type=bind,src=$data,dst=$data" \
-    "mrh-pdf-hub:$sha" bash -s < deploy/prepare.sh
+    --mount "type=bind,src=$data,dst=/data/mrh" \
+    "mrh-pdf-hub:$sha" bash -s -- /data/mrh < deploy/prepare.sh
 current_main=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
 [[ $current_main == "$sha" ]] || { echo "Main changed during build"; exit 1; }
 unset GH_TOKEN

@@ -1,0 +1,12 @@
+# Implementation report
+Baseline: mrh-pdf-hub-portable.zip. Existing application retained.
+
+Changes: admin login now checks actual owner API authorization before redirecting and logs out unauthorized sessions; narrow-screen CSS improvements; browser test widths expanded; obsolete multi-service Compose validator replaced with a single-service configuration validator (legacy test source archived for review, not executed); deployment path separation guard; missing local release image fails rather than attempting artifact import; README architecture corrections.
+
+Deployment: one workflow, test-hosted, main push or manual dispatch; one application service with immutable image, 256 MiB memory limit, 384 MiB memory+swap limit, 0.75 CPU, one worker slot, loopback 18746 by default. Atlas and external tunnel retained. Release metadata lives separately from binary data. Default state is ~/.local/state/mrh-pdf-hub, data is its data subdirectory. Optional MRH_STATE_DIR and MRH_DATA_DIR variables override these. Existing installations must explicitly preserve their original DATA_KEY and data directory; automatic discovery/migration of arbitrary installations is not verified. Do not use production Atlas for isolated tests.
+
+GitHub production environment secrets: PUBLIC_ORIGIN, MONGO_URI, ADMIN_EMAILS, OWNER_EMAIL, SMTP_USER, SMTP_PASSWORD, NVIDIA_API_KEY. Optional variable PDF_HUB_PUBLIC_HOSTNAME overrides public hostname. DATA_KEY generated once on fresh installation and retained in private state. Existing Cloudflare tunnel must target the configured loopback port. No tunnel installation is performed.
+
+Push the extracted source changes to main without force push, or manually dispatch build.yml. Runner must have Linux x86-64, Python, Docker/Compose, curl, sufficient disk and swap, and Atlas network access. Existing installations require migration review before switching paths.
+
+Actual checks: shell syntax, Python compilation, JavaScript syntax, simulated rollback scenarios and two private environment unit tests passed. Full pytest collection blocked by missing pymongo. Docker CLI unavailable; image build, Compose config validation, live deployment, Atlas, actual payments, browser flows, persistence and resource usage not verified. Browser test coverage expanded but not executed. Existing documentation other than README may describe older architecture. Legacy multi-container migration is not established; rollback and migration need live testing. No claim of production readiness.

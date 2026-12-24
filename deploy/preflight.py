@@ -12,7 +12,7 @@ from pathlib import Path
 from deploy.production_config import validate
 from deploy.runtime import KEYS, backend_port, overrides, verify_render, verify_target
 
-ROOT = Path("/home/mrh123/apps/mrh-pdf-hub")
+from deploy.paths import ROOT, DATA
 SOURCE = Path(__file__).resolve().parents[1]
 MIB = 1024 * 1024
 HOST_RESERVE = 80
@@ -103,6 +103,7 @@ def render(env_file):
     }
     selected = overrides(os.environ)
     clean.update(selected)
+    clean["MRH_DATA_DIR"] = str(DATA)
     clean["MRH_PROXY_PORT"] = str(backend_port(os.environ))
     result = subprocess.run(
         [
@@ -145,14 +146,14 @@ def check_origin_port(port=18746):
                 "--filter",
                 "label=com.docker.compose.project=mrh-pdf-hub",
                 "--filter",
-                "label=com.docker.compose.service=proxy",
+                "label=com.docker.compose.service=app",
                 "--format",
                 "{{.Ports}}",
             ],
             text=True,
         )
         if (
-            f"127.0.0.1:{port}->8080/tcp" in rows.strip().split(", ")
+            f"127.0.0.1:{port}->8000/tcp" in rows.strip().split(", ")
             and rows.strip().count("->") == 1
         ):
             return []
@@ -258,6 +259,10 @@ def main():
     services = config["services"]
     env = services["app"]["environment"]
     verify_target(env)
+    try:
+        validate(config, SOURCE)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
     errors = docker_errors()
     if not stage:
         try:

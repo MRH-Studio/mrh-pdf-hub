@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from app.atlas import settings
 from deploy.runtime import backend_port
 
-DATA = Path("/home/mrh123/data/Project-2")
+from deploy.paths import DATA
 SERVICES = {"app"}
 
 

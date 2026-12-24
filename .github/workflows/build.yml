@@ -17,6 +17,9 @@ jobs:
     runs-on: test-hosted
     environment: production
     timeout-minutes: 180
+    env:
+      MRH_STATE_DIR: ${{ vars.MRH_STATE_DIR }}
+      MRH_DATA_DIR: ${{ vars.MRH_DATA_DIR }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -32,11 +35,14 @@ jobs:
           MRH_DEPLOY_SMTP_USER: ${{ secrets.SMTP_USER }}
           MRH_DEPLOY_SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           MRH_DEPLOY_NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-        run: python3 -m deploy.preflight --stage
+        run: |
+          python3 -m deploy.setup_state
+          python3 -m deploy.preflight --stage
       - name: Lightweight deployment checks
         run: |
           for script in deploy/*.sh; do bash -n "$script"; done
           bash deploy/check-rollback.sh
+          python3 -m deploy.validate_stack --config-only
       - name: Build the production image on the VPS
         run: bash deploy/images.sh build
       - name: Deploy with rollback

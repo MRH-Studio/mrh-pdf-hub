@@ -51,7 +51,7 @@ def test_configuration_reports_names_only(monkeypatch, tmp_path):
     }
     config["services"]["app"]["environment"]["SMTP_PASSWORD"] = "private-fixture"
     config["services"]["app"]["volumes"] = [
-        {"type": "bind", "source": "/home/mrh123/data/Project-2"}
+        {"type": "bind", "source": str(preflight.DATA)}
     ]
     monkeypatch.setenv("MONGO_URI", "unrelated-host-setting")
 
@@ -116,7 +116,7 @@ def test_origin_collision(monkeypatch):
     monkeypatch.setattr(socket, "socket", occupied)
     assert preflight.check_origin_port()
     monkeypatch.setattr(
-        subprocess, "check_output", lambda *a, **k: "127.0.0.1:18746->8080/tcp"
+        subprocess, "check_output", lambda *a, **k: "127.0.0.1:18746->8000/tcp"
     )
     assert not preflight.check_origin_port()
 

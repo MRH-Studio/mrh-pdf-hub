@@ -1543,3 +1543,14 @@ pre {
     padding-block: 17px;
   }
 }
+
+/* Keep narrow layouts usable without changing the desktop design. */
+@media (max-width: 768px) {
+  .admin-grid { grid-template-columns: minmax(0, 1fr); }
+  .admin-grid aside { display: flex; overflow-x: auto; min-width: 0; }
+  .admin-grid aside button { flex: 0 0 auto; width: auto; min-height: 44px; }
+  .admin-grid > div, .panel, .fields > *, .metric-grid > * { min-width: 0; }
+  .control, .btn { max-width: 100%; min-height: 44px; }
+  .panel { overflow-wrap: anywhere; }
+  .admin-grid table { display: block; max-width: 100%; overflow-x: auto; }
+}

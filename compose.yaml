@@ -28,7 +28,7 @@ services:
     ports:
       - "127.0.0.1:${MRH_PROXY_PORT:-18746}:8000"
     volumes:
-      - /home/mrh123/data/Project-2:/data/mrh
+      - ${MRH_DATA_DIR:?Set persistent storage path}:/data/mrh
     read_only: true
     tmpfs:
       - "/tmp:size=128m,mode=1777"
