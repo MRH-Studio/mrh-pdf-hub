@@ -106,7 +106,7 @@ fi
 mkdir -p "$data"
 [[ $(realpath -e "$data") == "$data" ]]
 docker run -i --rm --memory 32m --memory-swap 32m --read-only --network none --user 0:0 --cap-drop ALL \
-    --cap-add DAC_OVERRIDE --cap-add CHOWN --security-opt no-new-privileges \
+    --cap-add DAC_OVERRIDE --cap-add CHOWN --cap-add FOWNER --security-opt no-new-privileges \
     --mount "type=bind,src=$data,dst=$data" \
     "mrh-pdf-hub:$sha" bash -s < deploy/prepare.sh
 current_main=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
