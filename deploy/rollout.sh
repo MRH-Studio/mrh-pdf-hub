@@ -83,8 +83,4 @@ unset GH_TOKEN
 check_stability() {
     python3 -m deploy.memory_check "$@"
 }
-if [[ -f "$previous_source/compose.production.yaml" ]]; then
-    source "$previous_source/deploy/activate.sh"
-else
-    source "$release/deploy/activate.sh"
-fi
+source "$release/deploy/activate.sh"

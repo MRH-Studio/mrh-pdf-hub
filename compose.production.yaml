@@ -1,6 +1,0 @@
-# The existing host connector forwards requests here.
-services:
-  migrate:
-    command: [python, -m, app.bootstrap, --deploy]
-  proxy:
-    ports: ["127.0.0.1:${MRH_PROXY_PORT:-18746}:8080"]
