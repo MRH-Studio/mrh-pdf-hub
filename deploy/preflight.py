@@ -117,6 +117,7 @@ def render(env_file):
             "mrh-pdf-hub",
             "-f",
             "-",
+            *(["-f", str(SOURCE / "images.yml")] if (SOURCE / "images.yml").is_file() else []),
             "config",
             "--format",
             "json",
