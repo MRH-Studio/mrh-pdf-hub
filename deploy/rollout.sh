@@ -64,8 +64,6 @@ fi
 if [[ -n $oldids ]]; then
     printf '%s\n' "$previous_source" > "$release/previous-source"
     source "$previous_source/deploy/image-overrides.sh"
-    previous_services=("${services[@]}")
-    [[ $(wc -w <<< "$oldids") -eq ${#previous_services[@]} ]]
     previous=("${compose[@]}" -f "$previous_source/compose.yaml")
     if [[ -f "$previous_source/compose.low-memory.yaml" ]]; then
         previous+=(-f "$previous_source/compose.low-memory.yaml")
@@ -83,9 +81,8 @@ if [[ -n $oldids ]]; then
     if [[ ! -f "$previous_source/compose.production.yaml" ]]; then
         "${previous[@]}" config --format json 2>/dev/null | python3 -m deploy.production_config "$previous_source"
     fi
-    for svc in "${previous_services[@]}"; do
-        id=$("${previous[@]}" ps -a -q "$svc")
-        [[ -n $id && $(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id") == "$root" ]]
+    for id in $oldids; do
+        [[ $(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id") == "$root" ]]
         docker inspect -f '{{json .Mounts}}' "$id" | python3 -c 'import json,sys
 from pathlib import Path
 data, proxy = map(Path, sys.argv[1:])
