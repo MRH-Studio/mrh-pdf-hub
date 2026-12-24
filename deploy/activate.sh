@@ -20,7 +20,7 @@ recover() {
 }
 trap recover ERR INT TERM HUP
 if [[ -n $oldids ]]; then
-    "${previous[@]}" stop
+    docker stop $oldids
 fi
 python3 -m deploy.preflight
 check_stack "${candidate[@]}"
