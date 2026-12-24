@@ -81,7 +81,7 @@ if __name__ == "__main__":
         identifier = verify_pdf(os.environ["PUBLIC_ORIGIN"])
     except httpx.HTTPStatusError as exc:
         raise SystemExit(
-            f"PDF Hub smoke check returned HTTP {exc.response.status_code}"
+            f"PDF Hub smoke check returned HTTP {exc.response.status_code}: {exc.response.text[:300]}"
         ) from None
     except httpx.HTTPError as exc:
         raise SystemExit("PDF Hub connectivity error " + type(exc).__name__) from None
@@ -92,3 +92,4 @@ if __name__ == "__main__":
     db = connect(uri)[name]
     if not db.jobs.count_documents({"_id": identifier, "state": "done"}):
         raise RuntimeError("Public PDF job did not run on this deployment")
+
