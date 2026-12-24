@@ -46,8 +46,8 @@ def stop_windows_tree(proc):
 def execute_bounded(payload):
     timeout = min(900, max(5, int(payload["timeout"])))
     root = Path(os.environ.get("DATA_ROOT", ".private")).resolve()
-    directory = (root / payload["base"]).resolve()
-    if not directory.is_relative_to(root / "PDF"):
+    directory = (root / "pdfs" / Path(payload["base"]).relative_to("PDF")).resolve()
+    if not directory.is_relative_to(root / "pdfs"):
         raise ValueError("Invalid job directory.")
     limit = payload["limits"]["aggregate_mb"] * 1000000
     deadline = time.monotonic() + timeout

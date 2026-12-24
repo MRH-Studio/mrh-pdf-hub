@@ -12,8 +12,8 @@ def execute(payload):
     from .engine import AI, archive, need, run, validate_input
 
     root = Path(os.environ.get("DATA_ROOT", ".private")).resolve()
-    base = (root / payload["base"]).resolve()
-    need(base.is_relative_to(root / "PDF"), "Invalid job directory.")
+    base = (root / "pdfs" / Path(payload["base"]).relative_to("PDF")).resolve()
+    need(base.is_relative_to(root / "pdfs"), "Invalid job directory.")
     tmp = base / "Temporary"
     opts = payload["options"]
     files = [base / "Uploads" / str(i) for i in range(payload["count"])]
