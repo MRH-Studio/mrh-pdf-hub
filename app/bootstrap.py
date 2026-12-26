@@ -7,6 +7,7 @@ import sys
 from pymongo.errors import OperationFailure, PyMongoError, ServerSelectionTimeoutError
 
 from .atlas import settings
+from .runtime_database import local_review
 
 
 def initialize(db, migrate, catalog, *, deployment=False):
@@ -43,12 +44,12 @@ def initialize(db, migrate, catalog, *, deployment=False):
 
 def main():
     deployment = sys.argv[1:] == ["--deploy"]
-    if not os.getenv("MONGO_URI"):
+    if not local_review() and not os.getenv("MONGO_URI"):
         if deployment or not sys.stdin.isatty():
             raise SystemExit("Set MONGO_URI or use an interactive terminal.")
         os.environ["MONGO_URI"] = getpass.getpass("Production Atlas SRV URI (hidden): ")
     try:
-        if settings()[1] != "mrh_pdf_hub":
+        if not local_review() and settings()[1] != "mrh_pdf_hub":
             raise SystemExit(
                 "Use the dedicated mrh_pdf_hub database or omit the URI path."
             )

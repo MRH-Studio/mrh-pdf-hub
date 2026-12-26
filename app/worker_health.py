@@ -7,18 +7,18 @@ from datetime import UTC, datetime, timedelta
 
 from pymongo.errors import PyMongoError
 
-from .atlas import connect, settings
+from .runtime_database import database
 
 
 def healthy():
-    uri, name = settings()
+    db = database()
     heartbeat = {
         "_id": os.getenv("WORKER_TYPE", "worker"),
         "host": socket.gethostname(),
         "seen": {"$gte": datetime.now(UTC) - timedelta(seconds=90)},
     }
-    with connect(uri) as client:
-        return client[name].health.count_documents(heartbeat) == 1
+    with db.client:
+        return db.health.count_documents(heartbeat) == 1
 
 
 if __name__ == "__main__":

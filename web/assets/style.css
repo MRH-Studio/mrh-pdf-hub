@@ -1082,31 +1082,6 @@ dialog::backdrop {
   text-align: center;
   background: var(--soft);
 }
-.admin-grid {
-  display: grid;
-  grid-template-columns: 205px 1fr;
-  gap: 20px;
-}
-.admin-grid aside button {
-  display: block;
-  padding: 8px;
-  text-align: left;
-  width: 100%;
-}
-.metric-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 9px;
-}
-.metric {
-  padding: 14px;
-  background: var(--soft);
-  border-radius: 10px;
-}
-.metric b {
-  display: block;
-  font-size: 24px;
-}
 pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1393,8 +1368,7 @@ pre {
     right: 8px;
     max-width: 94vw;
   }
-  .plans,
-  .admin-grid {
+  .plans {
     grid-template-columns: 1fr;
   }
   .page {
@@ -1415,15 +1389,6 @@ pre {
   }
   .filter {
     padding: 6px 9px;
-  }
-  .admin-grid aside {
-    display: flex;
-    overflow: auto;
-    max-width: 100%;
-  }
-  .admin-grid aside button {
-    width: auto;
-    white-space: nowrap;
   }
   .page {
     padding-inline: 16px;
@@ -1504,9 +1469,6 @@ pre {
 .tool-work .dropzone {
   min-height: 132px;
 }
-.admin-grid > div {
-  min-width: 0;
-}
 .panel pre {
   max-height: 300px;
   overflow: auto;
@@ -1546,11 +1508,7 @@ pre {
 
 /* Keep narrow layouts usable without changing the desktop design. */
 @media (max-width: 768px) {
-  .admin-grid { grid-template-columns: minmax(0, 1fr); }
-  .admin-grid aside { display: flex; overflow-x: auto; min-width: 0; }
-  .admin-grid aside button { flex: 0 0 auto; width: auto; min-height: 44px; }
-  .admin-grid > div, .panel, .fields > *, .metric-grid > * { min-width: 0; }
+  .panel, .fields > * { min-width: 0; }
   .control, .btn { max-width: 100%; min-height: 44px; }
   .panel { overflow-wrap: anywhere; }
-  .admin-grid table { display: block; max-width: 100%; overflow-x: auto; }
 }

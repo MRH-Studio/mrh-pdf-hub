@@ -2,29 +2,44 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#14278d" />
-    <title>Administrator Login · MRH PDF Hub</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Administrator sign-in · MRH PDF Hub</title>
     <link rel="icon" href="/assets/favicon.png" />
-    <link rel="stylesheet" href="/assets/style.css" />
-    <script type="module" src="/assets/admin-login.js"></script>
+    <link rel="stylesheet" href="/assets/admin.css" />
+    <script type="module" src="/assets/admin-login.js?v=2"></script>
   </head>
-  <body>
-    <main class="page narrow">
-      <section class="panel">
-        <h1>Administrator login</h1>
-        <p class="muted">Sign in with your authorized administrator account.</p>
+  <body class="login">
+    <main class="login-wrap">
+      <div class="brand">
+        <span id="brand-symbol"></span
+        ><span
+          ><strong>MRH PDF Hub</strong
+          ><small>Administration by MRHStudio</small></span
+        >
+      </div>
+      <section class="login-card">
+        <h1>Administrator sign-in</h1>
         <form id="admin-login" class="stack">
-          <label class="field">
-            Email
-            <input class="control" name="email" type="email" autocomplete="username" required />
-          </label>
-          <label class="field">
-            Password
-            <input class="control" name="password" type="password" autocomplete="current-password" required />
-          </label>
-          <button class="btn" type="submit">Login</button>
-          <p id="admin-login-error" class="status" role="alert" aria-live="polite"></p>
+          <label class="field"
+            >Email<input
+              name="email"
+              type="email"
+              required
+              autocomplete="username"
+          /></label>
+          <div class="password">
+            <label class="field"
+              >Password<input
+                name="password"
+                type="password"
+                required
+                autocomplete="current-password" /></label
+            ><button id="reveal" type="button" aria-label="Show password">
+              Show
+            </button>
+          </div>
+          <div id="admin-login-error" role="alert"></div>
+          <button class="primary" type="submit">Sign in</button>
         </form>
       </section>
     </main>

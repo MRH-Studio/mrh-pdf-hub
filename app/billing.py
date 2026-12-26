@@ -359,15 +359,24 @@ def upload_qr(request: Request, image: UploadFile):
     path = save_image(image, "Payments/payment-qr/" + uid() + ".png")
 
     def apply(s):
+        previous = db.settings.find_one({"_id": "site"}, {"revision": 1}, session=s)
+        current = previous.get("revision", 0)
+        expected = request.headers.get("if-match")
+        check(expected is None or expected == str(current), "Settings changed. Reload before saving.", 409)
         db.settings.update_one(
             {"_id": "site"},
             {"$set": {"qr": path, "checkout_confirmed": False}, "$inc": {"revision": 1}},
             session=s,
         )
         audit("Payment QR replaced", actor, session=s)
+        return current + 1
 
-    transaction(apply)
-    return {"message": "QR saved. Review prices and confirm checkout in Settings."}
+    try:
+        revision = transaction(apply)
+    except HTTPException:
+        private_path(path).unlink(missing_ok=True)
+        raise
+    return {"revision": revision, "message": "QR saved. Review prices and confirm checkout in Settings."}
 
 
 @router.get("/orders/{identifier}/receipt")

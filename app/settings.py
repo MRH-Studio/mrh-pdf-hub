@@ -112,6 +112,7 @@ class Site(Model):
         default="We are performing maintenance. Please return shortly.", max_length=300
     )
     announcement: str = Field(default="", max_length=300)
+    announcement_active: bool = True
     ai_enabled: bool = False
     ai_model: str = Field(default="", max_length=160)
     ai_tokens: int = Field(default=1800, ge=128, le=8192)

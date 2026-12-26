@@ -175,6 +175,23 @@ def test_desktop_mobile_and_guest_job(database, pdf, monkeypatch):
             expect(tab.locator("#notice")).to_have_text("Saved. New requests use the updated settings.")
             assert database.settings.find_one({"_id":"site"})["announcement"] == "Release fixture announcement"
             database.settings.update_one({"_id":"site"},{"$set":{"announcement":initial}})
+            tab.set_viewport_size({"width": 320, "height": 680})
+            tab.get_by_role("button", name="Switch to dark theme").click()
+            tab.reload()
+            expect(tab.locator("body")).to_have_attribute("data-theme", "dark")
+            for name in names:
+                tab.get_by_role("button", name="Toggle sidebar").click()
+                tab.locator("#mobile-nav").get_by_role("button", name=name, exact=True).click()
+                expect(tab.locator("#admin-body .card").first).to_be_visible()
+                assert tab.evaluate("document.documentElement.scrollWidth <= innerWidth"), name
+            tab.get_by_role("button", name="Search administration").click()
+            tab.get_by_label("Search sections or records").fill("merge")
+            tab.get_by_role("button", name="Search Tools Management", exact=True).click()
+            expect(tab.locator("#filter [name=q]")).to_have_value("merge")
+            tab.locator("[data-row]").first.click()
+            expect(tab.locator("#record-action")).to_be_visible()
+            assert tab.locator("#drawer").evaluate("d => d.scrollWidth <= d.clientWidth")
+            tab.keyboard.press("Escape")
             assert not errors, errors
             browser.close()
     finally:

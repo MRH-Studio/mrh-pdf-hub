@@ -59,7 +59,7 @@ def session(request: Request, response: Response):
         "plan": active_plan(user),
         "limits": cfg[group],
         "trials": trial,
-        "announcement": cfg["announcement"],
+        "announcement": cfg["announcement"] if cfg.get("announcement_active", True) else "",
         "maintenance": cfg["maintenance"],
         "maintenance_message": cfg["maintenance_message"],
     }
@@ -280,7 +280,7 @@ def get_settings(request: Request):
     admin(request)
     cfg = config()
     return {
-        "settings": {"queue_weights": QueueWeights().model_dump(), **{k: v for k, v in cfg.items() if k in Site.model_fields}},
+        "settings": {"queue_weights": QueueWeights().model_dump(), "announcement_active": True, **{k: v for k, v in cfg.items() if k in Site.model_fields}},
         "qr_configured": bool(cfg.get("qr")),
         "nvidia_key_configured": bool(cfg.get("nvidia_credential") or os.getenv("NVIDIA_API_KEY")),
         "revision": cfg.get("revision", 0),
@@ -318,6 +318,8 @@ def set_settings(data: Site, request: Request):
             "Upload the actual UPI QR first.",
         )
         new = data.model_dump()
+        if "announcement_active" not in data.model_fields_set:
+            new["announcement_active"] = old.get("announcement_active", True)
         check(len(str(new["policies"])) <= 100000, "Policy content too long.")
         db.settings.update_one({"_id": "site"}, {"$set": new, "$inc": {"revision": 1}}, session=s)
         changes = {
@@ -400,8 +402,22 @@ def manage_user(identifier: str, data: UserAction, request: Request):
 
 
 @router.get("/admin/overview")
-def overview(request: Request):
-    admin(request)
+def overview(request: Request, view: str = ""):
+    actor = admin(request)
+    if view == "identity":
+        return {"administrator": actor}
+    if view == "infrastructure":
+        memory = psutil.virtual_memory()
+        disk = shutil.disk_usage(ROOT if ROOT.exists() else ".")
+        return {
+            "cpu": psutil.cpu_percent(interval=0.1), "ram": memory.percent,
+            "ram_total": memory.total, "disk_free": disk.free, "disk_total": disk.total,
+            "jobs": {state: db.jobs.count_documents({"state": state})
+                     for state in ("queued", "running", "done", "failed")},
+            "workers": list(db.health.find({"_id": {"$in": ["worker", "housekeeping"]}},
+                                           {"seen": 1, "slots": 1, "host": 1})),
+            "sampled": now(),
+        }
     users = db.users.count_documents({})
     active = {"expires": {"$gt": now()}, "plan": {"$in": ["monthly", "yearly"]}}
     premium = db.users.count_documents(active)
@@ -461,7 +477,7 @@ def overview(request: Request):
             "Workflow runs": db.jobs.count_documents({"tool": "automated-workflows"}),
             "Queued jobs": db.jobs.count_documents({"state": "queued"}),
             "Failed jobs": db.jobs.count_documents({"state": "failed"}),
-            "CPU (%)": psutil.cpu_percent(),
+            "CPU (%)": psutil.cpu_percent(interval=0.1),
             "RAM (%)": psutil.virtual_memory().percent,
             "Disk free (GB)": round(
                 shutil.disk_usage(ROOT if ROOT.exists() else ".").free / 1e9, 1
@@ -488,12 +504,12 @@ COLLECTIONS = {
     ),
     "users": (
         "users",
-        "_id name email verified blocked plan activated expires trials_used created",
+        "_id name email verified blocked plan activated expires trial_limit trials_used trials_held created",
     ),
     "subscriptions": ("subscriptions", "_id owner plan start end approved"),
     "payments": (
         "orders",
-        "_id owner status plan created payable base discount recipient upi_id utr reason",
+        "_id owner status plan created payable base discount recipient upi_id utr reason approved submitted reviewer period_start period_end",
     ),
     "tools": ("tools", "_id enabled timeout mb pages ai tokens"),
     "tickets": (
@@ -501,7 +517,7 @@ COLLECTIONS = {
         "_id owner category priority description context replies status has_attachment created",
     ),
     "audit": ("audit", "_id actor action at details"),
-    "smtp": ("outbox", "_id subject state attempts next created"),
+    "smtp": ("outbox", "_id to subject state attempts next created sent last_error"),
     "guest": ("jobs", "_id state tool input_bytes output_bytes message created"),
     "recovery": ("audit", "_id action details at actor"),
     "jobs": (
@@ -511,8 +527,46 @@ COLLECTIONS = {
 }
 
 
+def record_summary(table, query, kind, when):
+    def count_if(condition):
+        return {"$sum": {"$cond": [condition, 1, 0]}}
+
+    group = {"_id": None, "Records": {"$sum": 1}}
+    states = {
+        "payments": ("status", ["Pending Verification", "Approved", "Refunded"]),
+        "tickets": ("status", ["Open", "In Progress", "Waiting for User", "Resolved", "Closed"]),
+        "guest": ("state", ["done", "failed", "queued"]),
+        "smtp": ("state", ["sent", "queued", "failed"]),
+        "recovery": ("action", ["Recovery requested", "Recovery completed"]),
+        "audit": ("action", ["Admin console opened", "Configuration updated", "Account deleted"]),
+    }
+    if kind in states:
+        field, values = states[kind]
+        for value in values:
+            group[value] = count_if({"$eq": ["$" + field, value]})
+    elif kind == "tools":
+        group["Enabled"] = count_if({"$eq": ["$enabled", True]})
+        group["Disabled"] = count_if({"$eq": ["$enabled", False]})
+    elif kind == "users":
+        group["Verified"] = count_if({"$eq": ["$verified", True]})
+        group["Blocked"] = count_if({"$eq": ["$blocked", True]})
+    elif kind == "subscriptions":
+        group["Active"] = count_if({"$and": [{"$lte": ["$start", when]}, {"$gt": ["$end", when]}]})
+        group["Expired"] = count_if({"$lte": ["$end", when]})
+        group["Scheduled"] = count_if({"$gt": ["$start", when]})
+    elif kind == "ai":
+        for field, label in (("input_tokens", "Input tokens"), ("output_tokens", "Output tokens")):
+            group[label] = {"$sum": "$" + field}
+            group[label + " reported"] = count_if({"$isNumber": "$" + field})
+
+    counts = next(table.aggregate([{"$match": query}, {"$group": group}]), {})
+    return {key: counts.get(key, 0) for key in group if key != "_id"}
+
+
+
 @router.get("/admin/records/{kind}")
-def records(kind: str, request: Request, q: str = ""):
+def records(kind: str, request: Request, q: str = "", page: int | None = None,
+            size: int = 15, status: str = "", identifier: str = "", summary: bool = False):
     admin(request)
     check(kind in COLLECTIONS, "Unknown record type.", 404)
     collection, fields = COLLECTIONS[kind]
@@ -536,14 +590,67 @@ def records(kind: str, request: Request, q: str = ""):
 
         query["$or"] = [
             {field: {"$regex": re.escape(q[:100]), "$options": "i"}}
-            for field in ("_id", "email", "name", "status", "utr", "owner", "category")
+            for field in ("_id", "email", "name", "status", "utr", "owner", "category",
+                          "plan", "tool", "model", "action", "actor", "subject", "to", "state")
+            if field in fields.split()
         ]
-    return rows(
-        collection,
-        query,
-        {f: 1 for f in fields.split()},
-        "at" if collection == "audit" else "created",
-    )
+        if kind == "tools":
+            query["$or"].append({"_id": {"$in": [key for key, tool in CATALOG.items()
+                                                  if q.casefold() in tool["name"].casefold()]}})
+    projection = {f: 1 for f in fields.split()}
+    sort = {"audit": "at", "subscriptions": "start", "tools": "_id"}.get(collection, "created")
+    if identifier:
+        query["_id"] = identifier
+        return rows(collection, query, projection, sort)
+    if page is None:
+        return rows(collection, query, projection, sort)
+    check(page >= 1 and 1 <= size <= 50, "Invalid page or page size.")
+    when = now()
+    status_fields = {"smtp": "state", "guest": "state", "tickets": "status",
+                     "payments": "status", "recovery": "action", "audit": "action", "ai": "model"}
+    if status:
+        if kind == "recovery":
+            query["$and"] = [{"action": status}]
+        elif kind in status_fields:
+            query[status_fields[kind]] = status
+        elif kind == "tools":
+            query["enabled"] = status == "Enabled"
+        elif kind == "users":
+            query["blocked"] = True if status == "Blocked" else {"$ne": True}
+        elif kind == "subscriptions":
+            if status == "Active":
+                query.update(start={"$lte": when}, end={"$gt": when})
+            elif status == "Scheduled":
+                query["start"] = {"$gt": when}
+            else:
+                query["end"] = {"$lte": when}
+    for heavy in ("replies", "description", "context", "details"):
+        projection.pop(heavy, None)
+    table = db[collection]
+    counts = record_summary(table, query, kind, when) if summary else None
+    total = counts["Records"] if counts is not None else table.count_documents(query)
+    page = min(page, max(1, (total + size - 1) // size))
+    ordering = [(sort, -1), ("_id", 1)] if sort != "_id" else [("_id", 1)]
+    items = list(table.find(query, projection).sort(ordering).skip((page - 1) * size).limit(size))
+    result = {"items": items, "page": page, "total": total}
+    if kind == "users":
+        result["default_trials"] = config()["trials"]
+    if kind == "tools":
+        for item in items:
+            item["name"] = CATALOG.get(item["_id"], {}).get("name", item["_id"])
+    if counts is not None:
+        result["summary"] = counts
+    if summary and kind == "ai":
+        cfg = config()
+        bucket = int(when.timestamp()) // 86400
+        month = when.astimezone(ZoneInfo(cfg["reset_timezone"])).strftime("%Y-%m")
+        daily = db.rates.find_one({"_id": f"nvidia-global:{bucket}"}, {"count": 1})
+        monthly = db.usage.find_one({"_id": "nvidia:" + month}, {"count": 1})
+        result["quota"] = {
+            "daily": [(daily or {}).get("count", 0), cfg["ai_global_daily"]],
+            "monthly": [(monthly or {}).get("count", 0), cfg["ai_global_monthly"]],
+        }
+    return result
 
 
 @router.get("/admin/payments.csv")

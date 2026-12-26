@@ -156,14 +156,15 @@ def deliver():
             smtp.send_message(msg)
         db.outbox.update_one(
             {"_id": item["_id"]},
-            {"$set": {"state": "sent", "sent": now()}, "$unset": {"body": ""}},
+            {"$set": {"state": "sent", "sent": now()}, "$unset": {"body": "", "last_error": ""}},
         )
-    except (OSError, KeyError, ValueError, InvalidToken):
+    except (OSError, KeyError, ValueError, InvalidToken) as exc:
         db.outbox.update_one(
             {"_id": item["_id"]},
             {
                 "$set": {
                     "state": "failed" if item["attempts"] >= 4 else "queued",
+                    "last_error": type(exc).__name__,
                     "next": now() + timedelta(minutes=2 ** item["attempts"]),
                 }
             },

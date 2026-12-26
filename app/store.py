@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from .atlas import connect, settings
+from .runtime_database import database
 
 BASE = Path(__file__).resolve().parent.parent
 WEB = BASE / "web"
@@ -16,9 +16,8 @@ CATALOG = {t["slug"]: t for t in json.loads((WEB / "catalog.json").read_text("ut
 ORIGIN = os.getenv("PUBLIC_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
 if not ORIGIN:
     raise ValueError("Set PUBLIC_ORIGIN before starting the application.")
-atlas_uri, database_name = settings()
-mongo = connect(atlas_uri)
-db = mongo[database_name]
+db = database()
+mongo = db.client
 
 
 def now():

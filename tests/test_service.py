@@ -203,6 +203,25 @@ def test_settings_revision_rejects_stale_saves(client, owner_auth):
     saved = client.get(path, headers=auth).json()
     assert saved["revision"] == current["revision"] + 1
     assert saved["settings"] == current["settings"]
+    qr = client.post("/api/admin/payment-qr", headers=headers, files={"image": png()})
+    assert qr.status_code == 409
+    assert client.get(path, headers=auth).json() == saved
+
+
+def test_admin_record_pages_and_details(client, owner_auth):
+    path = "/api/admin/records/tools"
+    auth = owner_auth()
+    legacy = client.get(path, headers=auth).json()
+    assert isinstance(legacy, list)
+    first = client.get(path, headers=auth, params={"page": 1, "size": 5, "summary": True}).json()
+    second = client.get(path, headers=auth, params={"page": 2, "size": 5}).json()
+    assert first["summary"]["Records"] == first["total"] == len(legacy)
+    assert len(first["items"]) == len(second["items"]) == 5
+    assert {r["_id"] for r in first["items"]}.isdisjoint(r["_id"] for r in second["items"])
+    found = client.get(path, headers=auth, params={"page": 1, "q": "Merge PDF"}).json()
+    assert "merge-pdf" in {r["_id"] for r in found["items"]}
+    detail = client.get(path, headers=auth, params={"identifier": "merge-pdf"}).json()
+    assert len(detail) == 1 and detail[0]["_id"] == "merge-pdf"
 
 
 def test_owner_manages_write_only_inference_credential(client, database, owner_auth):

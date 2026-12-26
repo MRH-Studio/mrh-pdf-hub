@@ -319,8 +319,7 @@ async function route() {
   footer();
   const path = location.pathname.replace(/\/$/, "") || "/";
   if (path.startsWith("/admin")) {
-    const admin = await import("./admin.js");
-    if (gen === generation) await admin.render();
+    location.reload();
     return;
   }
   if (state.session?.maintenance && path !== "/login") {

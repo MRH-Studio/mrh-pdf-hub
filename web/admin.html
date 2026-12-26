@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Administration · MRH PDF Hub</title>
+    <link rel="icon" href="/assets/favicon.png" />
+    <link rel="stylesheet" href="/assets/admin.css" />
+    <script type="module" src="/assets/admin.js?v=2"></script>
+  </head>
+  <body data-administrator="{{administrator}}">
+    <a class="skip" href="#main">Skip to content</a>
+    <aside id="rail" aria-label="Administration navigation"></aside>
+    <dialog id="mobile-nav" aria-label="Administration navigation"></dialog>
+    <div class="workspace">
+      <header id="toolbar"></header>
+      <main id="main" tabindex="-1"></main>
+    </div>
+    <dialog id="drawer" aria-labelledby="drawer-title"></dialog>
+    <dialog id="confirm" aria-labelledby="confirm-title"></dialog>
+    <dialog id="finder" aria-labelledby="finder-title"></dialog>
+    <div id="notice" role="status" aria-live="polite"></div>
+  </body>
+</html>
