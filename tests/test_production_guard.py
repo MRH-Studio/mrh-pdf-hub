@@ -1,5 +1,13 @@
 """Regression tests for isolated PDF Hub production deployment."""
+import os
+from pathlib import Path
+import stat
+from types import SimpleNamespace
+import tempfile
 import unittest
+from unittest.mock import patch
+
+from deploy.check_storage import audit
 
 from deploy.production_guard import DATA, PORT, check_containers, check_environment
 from deploy.runtime import backend_port
@@ -82,6 +90,59 @@ class ProductionGuardTests(unittest.TestCase):
         for bad in ("", "invalid", "4000", "65536"):
             with self.subTest(port=bad), self.assertRaisesRegex(SystemExit, "MRH_PROXY_PORT"):
                 backend_port({"MRH_PROXY_PORT": bad})
+
+
+class StorageAuditTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(dir="/tmp")
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        for name in ("uploads", "images", "pdfs", "receipts", "settings/config/ipc"):
+            (self.root / name).mkdir(parents=True)
+        self.proof = self.root / "receipts/proof.png"
+        self.proof.write_bytes(b"existing payment proof")
+
+    def audit(self):
+        with patch("deploy.check_storage.os.geteuid", return_value=10001), patch(
+            "deploy.check_storage.os.getegid", return_value=10001
+        ):
+            audit(self.root)
+
+    def socket_metadata(self, endpoint):
+        # Exercise lstat's socket-type branch without requiring socket creation
+        # privileges in a restricted test environment.
+        endpoint.touch()
+        real_lstat = Path.lstat
+
+        def lstat(path):
+            if path == endpoint:
+                return SimpleNamespace(st_mode=stat.S_IFSOCK | 0o600)
+            return real_lstat(path)
+
+        return patch.object(Path, "lstat", lstat)
+
+    def test_preserves_known_legacy_socket_and_receipt(self):
+        endpoint = self.root / "settings/config/ipc/engine.sock"
+        with self.socket_metadata(endpoint):
+            self.audit()
+        self.assertTrue(endpoint.exists())
+        self.assertEqual(self.proof.read_bytes(), b"existing payment proof")
+
+    def test_unexpected_socket_remains_blocked(self):
+        endpoint = self.root / "settings/config/ipc/other.sock"
+        with self.socket_metadata(endpoint):
+            with self.assertRaisesRegex(PermissionError, "ValueError"):
+                self.audit()
+
+    def test_symlink_and_fifo_at_legacy_path_remain_blocked(self):
+        endpoint = self.root / "settings/config/ipc/engine.sock"
+        endpoint.symlink_to(self.proof)
+        with self.assertRaisesRegex(PermissionError, "ValueError"):
+            self.audit()
+        endpoint.unlink()
+        os.mkfifo(endpoint)
+        with self.assertRaisesRegex(PermissionError, "ValueError"):
+            self.audit()
 
 
 if __name__ == "__main__":

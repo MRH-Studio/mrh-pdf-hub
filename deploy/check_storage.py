@@ -9,7 +9,8 @@ from pathlib import Path
 def audit(root):
     if os.geteuid() != 10001 or os.getegid() != 10001:
         raise RuntimeError("Storage check requires the application UID and GID")
-    directories = files = 0
+    directories = files = legacy_sockets = 0
+    legacy_engine_socket = root / "settings/config/ipc/engine.sock"
     failures = []
     for name in ("uploads", "images", "pdfs", "receipts", "settings"):
         base = root / name
@@ -27,6 +28,11 @@ def audit(root):
                     files += 1
                     if not os.access(path, os.R_OK):
                         raise PermissionError
+                elif stat.S_ISSOCK(mode) and path == legacy_engine_socket:
+                    # Older releases used this local IPC endpoint. It is not
+                    # persistent user data: leave it untouched (even if stale).
+                    # Never follow symlinks or accept other special file types.
+                    legacy_sockets += 1
                 else:
                     raise ValueError("Unexpected file type")
             except FileNotFoundError:
@@ -42,7 +48,8 @@ def audit(root):
                 raise OSError("Storage probe failed")
     if failures:
         raise PermissionError(f"{len(failures)} inaccessible entries: {sorted(set(failures))}")
-    print(f"Runtime storage verified: {directories} directories, {files} readable files")
+    print(f"Runtime storage verified: {directories} directories, {files} readable files, "
+          f"{legacy_sockets} retained legacy engine sockets")
 
 
 if __name__ == "__main__":
