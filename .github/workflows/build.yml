@@ -14,17 +14,23 @@ concurrency:
 
 jobs:
   build-and-deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: self-hosted
     environment: production
     timeout-minutes: 180
     env:
       MRH_STATE_DIR: ${{ vars.MRH_STATE_DIR }}
-      MRH_DATA_DIR: ${{ vars.MRH_DATA_DIR }}
+      # This VPS has dedicated storage and a fixed Cloudflare origin port.
+      # Do not source these two values from editable repository variables.
+      MRH_DATA_DIR: /home/mrh123/data/Project-2
+      MRH_PROXY_PORT: '8000'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+      - name: Verify dedicated production storage and port
+        run: python3 -m deploy.production_guard
       - name: Validate production inputs
         env:
           MRH_DEPLOY_PUBLIC_HOSTNAME: ${{ vars.PDF_HUB_PUBLIC_HOSTNAME }}
@@ -41,6 +47,7 @@ jobs:
       - name: Lightweight deployment checks
         run: |
           for script in deploy/*.sh; do bash -n "$script"; done
+          python3 -m unittest discover -s tests -p test_production_guard.py
           bash deploy/check-rollback.sh
           python3 -m deploy.validate_stack --config-only
       - name: Build the production image on the VPS
