@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from .runtime_database import database
+from .settings import DEFAULT_TIMEZONE
 
 BASE = Path(__file__).resolve().parent.parent
 WEB = BASE / "web"
@@ -78,6 +79,7 @@ def audit(action, actor, details=None, session=None):
 def config():
     row = db.settings.find_one({"_id": "site"})
     check(row, "Setup required. Run the database migration.", 503)
+    row.setdefault("application_timezone", DEFAULT_TIMEZONE)
     return row
 
 

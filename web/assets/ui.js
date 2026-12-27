@@ -22,7 +22,8 @@ export const money = (paise) =>
     currency: "INR",
     maximumFractionDigits: 2,
   }).format(paise / 100);
-export const date = (v) => (v ? new Date(v).toLocaleString() : "—");
+export const applicationZone = () => document.body.dataset.timezone || state.session?.application_timezone || "Asia/Kolkata";
+export const date = (v) => (v ? new Date(v).toLocaleString(undefined, { timeZone: applicationZone(), timeZoneName: "short" }) : "—");
 export const pretty = (v) => esc(JSON.stringify(v, null, 2));
 let noticeTimer;
 export function note(message) {

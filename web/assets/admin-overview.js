@@ -1,4 +1,5 @@
-import { api, esc, icon, date, money } from "./ui.js";
+import { api, esc, icon, date, money, applicationZone } from "./ui.js";
+import { wallMinute } from "./time.js";
 import {
   metrics,
   panel,
@@ -18,7 +19,7 @@ const link = (name, text) =>
   "</a>";
 function trend(points, currency) {
   if (!points.length) return empty("No recorded activity", "Last 30 days");
-  const latest = new Date(),
+  const latest = new Date(wallMinute(new Date(), applicationZone()).slice(0, 10) + "T00:00Z"),
     values = new Map(points.map((p) => [p._id, Number(p.value)]));
   const days = Array.from({ length: 30 }, (_, i) => {
     const at = new Date(latest);
@@ -61,7 +62,7 @@ function trend(points, currency) {
         )
         .join("");
   return (
-    '<div class="chart-top"><small>Last 30 days · UTC</small><strong>' +
+    '<div class="chart-top"><small>Last 30 days · ' + esc(applicationZone()) + '</small><strong>' +
     esc(currency ? money(max) : max) +
     '</strong></div><svg class="chart" viewBox="0 0 300 92" role="img" aria-label="' +
     (currency ? "Verified revenue" : "New users") +

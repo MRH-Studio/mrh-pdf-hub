@@ -5,6 +5,9 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
+DEFAULT_TIMEZONE = "Asia/Kolkata"
+
+
 class Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -103,7 +106,8 @@ class Site(Model):
         batch=20,
     )
     trials: int = Field(default=2, ge=0, le=50)
-    reset_timezone: str = "Asia/Kolkata"
+    reset_timezone: str = DEFAULT_TIMEZONE
+    application_timezone: str = DEFAULT_TIMEZONE
     checkout_confirmed: bool = False
     upi_id: str = Field(default="", max_length=150)
     recipient: str = Field(default="", max_length=150)
@@ -135,6 +139,10 @@ class Site(Model):
             ZoneInfo(self.reset_timezone)
         except (KeyError, ValueError):
             raise ValueError("Choose a valid IANA reset timezone.")
+        try:
+            ZoneInfo(self.application_timezone)
+        except (KeyError, ValueError):
+            raise ValueError("Choose a valid IANA application timezone.")
         if self.checkout_confirmed and ("@" not in self.upi_id or not self.recipient):
             raise ValueError("Set the recipient and UPI ID first")
         if self.guest.ai or self.free.ai or self.guest.batch or self.free.batch:

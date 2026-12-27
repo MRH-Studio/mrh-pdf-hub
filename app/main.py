@@ -304,7 +304,7 @@ def shell(path: str, request: Request):
         from .store import audit
 
         audit("Admin console opened", actor)
-        return HTMLResponse((WEB / "admin.html").read_text("utf-8").replace("{{administrator}}", html.escape(actor, quote=True)))
+        return HTMLResponse((WEB / "admin.html").read_text("utf-8").replace("{{timezone}}", html.escape(config()["application_timezone"], quote=True)).replace("{{administrator}}", html.escape(actor, quote=True)))
     item = (
         CATALOG.get(path.removeprefix("tools/")) if path.startswith("tools/") else None
     )

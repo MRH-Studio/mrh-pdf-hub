@@ -14,7 +14,7 @@ from pydantic import Field
 from .identity import admin, limit, mail, principal, user_required
 from .inference import infer
 from .jobs import public_job
-from .settings import Model, QueueWeights, Site
+from .settings import DEFAULT_TIMEZONE, Model, QueueWeights, Site
 from .store import (
     CATALOG,
     ROOT,
@@ -55,6 +55,7 @@ def session(request: Request, response: Response):
     )
     return {
         "user": clean(user, "_id name email activated expires") if user else None,
+        "application_timezone": cfg["application_timezone"],
         "tier": group,
         "plan": active_plan(user),
         "limits": cfg[group],
@@ -318,6 +319,8 @@ def set_settings(data: Site, request: Request):
             "Upload the actual UPI QR first.",
         )
         new = data.model_dump()
+        if "application_timezone" not in data.model_fields_set:
+            new["application_timezone"] = old.get("application_timezone", DEFAULT_TIMEZONE)
         if "announcement_active" not in data.model_fields_set:
             new["announcement_active"] = old.get("announcement_active", True)
         check(len(str(new["policies"])) <= 100000, "Policy content too long.")
@@ -430,6 +433,8 @@ def overview(request: Request, view: str = ""):
         )
     )
 
+    display_zone = config()["application_timezone"]
+
     def trend(collection, date_field, match, value):
         return list(
             db[collection].aggregate(
@@ -446,6 +451,7 @@ def overview(request: Request, view: str = ""):
                                 "$dateToString": {
                                     "format": "%Y-%m-%d",
                                     "date": "$" + date_field,
+                                    "timezone": display_zone,
                                 }
                             },
                             "value": {"$sum": value},

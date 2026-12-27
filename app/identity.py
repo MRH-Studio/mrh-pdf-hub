@@ -8,6 +8,7 @@ import secrets
 import socket
 import threading
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 from typing import Annotated
 
 from argon2 import PasswordHasher
@@ -19,7 +20,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from .settings import Model
-from .store import ORIGIN, audit, check, db, digest, now, transaction, uid
+from .store import ORIGIN, audit, check, config, db, digest, now, transaction, uid
 
 router = APIRouter(prefix="/api")
 hasher = PasswordHasher()
@@ -175,12 +176,13 @@ def token_for(user, purpose, session):
 
 
 def recovery(user, action, reason, ip, session):
+    zone = ZoneInfo(config()["application_timezone"])
     details = {"email": user["email"], "reason": reason, "ip_identifier": ip}
     audit(action, user["_id"], details, session)
     mail(
         os.getenv("OWNER_EMAIL"),
         "MRH PDF Hub · " + action,
-        f"User {user['_id']} ({user['email']})\n{action}\nReason: {reason}\nIP identifier: {ip}\nUTC: {now().isoformat()}",
+        f"User {user['_id']} ({user['email']})\n{action}\nReason: {reason}\nIP identifier: {ip}\n{zone}: {now().astimezone(zone).isoformat()}",
         session,
     )
 

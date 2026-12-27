@@ -1,6 +1,7 @@
 import os
 import re
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 from typing import Literal
 
 from dateutil.relativedelta import relativedelta
@@ -393,6 +394,7 @@ def receipt(identifier: str, request: Request):
     file.parent.mkdir(exist_ok=True, parents=True)
     if not file.exists():
         temp = file.with_suffix("." + uid() + ".tmp")
+        zone = ZoneInfo(config()["application_timezone"])
         c = Canvas(str(temp))
         c.setTitle("MRH PDF Hub payment receipt")
         c.setFont("Helvetica-Bold", 22)
@@ -406,11 +408,11 @@ def receipt(identifier: str, request: Request):
                 "Paid INR %.2f" % (row["payable"] / 100),
                 "UTR " + row["utr"],
                 "Recipient " + row["recipient"],
-                "Verified " + row["approved"].date().isoformat(),
+                "Verified " + row["approved"].astimezone(zone).date().isoformat(),
                 "Period "
-                + row["period_start"].date().isoformat()
+                + row["period_start"].astimezone(zone).date().isoformat()
                 + " to "
-                + row["period_end"].date().isoformat(),
+                + row["period_end"].astimezone(zone).date().isoformat(),
             ]
         ):
             c.drawString(52, 720 - i * 26, line)

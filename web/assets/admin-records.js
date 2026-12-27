@@ -140,24 +140,9 @@ const labels = {
   trials_held: "Trials in flight",
 };
 const label = (k) => labels[k] || titleCase(k);
-const dates = new Set([
-  "at",
-  "created",
-  "activated",
-  "expires",
-  "start",
-  "end",
-  "approved",
-  "next",
-  "submitted",
-  "sent",
-  "period_start",
-  "period_end",
-  "updated",
-]);
 function value(k, v) {
   if (v == null || v === "") return '<span class="muted">—</span>';
-  if (dates.has(k) && typeof v === "string" && /^\d{4}-/.test(v))
+  if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(v))
     return esc(date(v));
   if (
     ["base", "discount", "payable", "estimated_paise"].includes(k) &&

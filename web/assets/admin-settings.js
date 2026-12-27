@@ -23,6 +23,8 @@ import {
   sectionUrl,
 } from "./admin-common.js";
 
+import { wallMinute, scheduleInstant } from "./time.js";
+
 const periodNames = ["monthly", "yearly"],
   tiers = ["guest", "free", "premium"];
 const policyNames = [
@@ -82,15 +84,15 @@ function plans(cfg) {
           "</div>" +
           field(
             p + "-start",
-            "Starts (UTC)",
+            "Starts (" + cfg.application_timezone + ")",
             "datetime-local",
-            d.start?.slice(0, 16) || "",
+            wallMinute(d.start, cfg.application_timezone),
           ) +
           field(
             p + "-end",
-            "Ends (UTC)",
+            "Ends (" + cfg.application_timezone + ")",
             "datetime-local",
-            d.end?.slice(0, 16) || "",
+            wallMinute(d.end, cfg.application_timezone),
           ) +
           '<div class="preview-line"><small>Current price preview</small><strong id="' +
           p +
@@ -383,6 +385,7 @@ export async function show(root, section, _key) {
             1,
             90,
           ) +
+          field("application_timezone", "Application timezone (IANA)", "text", cfg.application_timezone, "required") +
           field(
             "reset_timezone",
             "Usage reset timezone",
@@ -397,6 +400,7 @@ export async function show(root, section, _key) {
         "list",
         statusLine("Audit retention", cfg.audit_days + " days") +
           statusLine("Guest monitoring", cfg.guest_log_days + " days") +
+          statusLine("Application timezone", cfg.application_timezone) +
           statusLine("Reset timezone", cfg.reset_timezone) +
           '<a href="' +
           sectionUrl("Security Logs") +
@@ -452,15 +456,26 @@ export async function show(root, section, _key) {
       const f = $("#settings", root).elements;
       f[p + "-enabled"].checked = cfg[p].enabled;
       f[p + "-discount"].checked = cfg[p].discount.enabled;
+      let timer;
       const update = () => {
+        clearTimeout(timer);
+        if (!f[p + "-price"].isConnected) return;
         const base = Math.round(Number(f[p + "-price"].value) * 100),
           discount = Number(f[p + "-value"].value);
-        const start = f[p + "-start"].value,
-          end = f[p + "-end"].value;
-        const current =
-          f[p + "-discount"].checked &&
-          (!start || Date.parse(start + "Z") <= Date.now()) &&
-          (!end || Date.parse(end + "Z") >= Date.now());
+        let current;
+        try {
+          const start = scheduleInstant(f[p + "-start"].value, cfg.application_timezone, cfg[p].discount.start);
+          const end = scheduleInstant(f[p + "-end"].value, cfg.application_timezone, cfg[p].discount.end);
+          if (start && end && Date.parse(start) >= Date.parse(end)) throw Error("End must follow start.");
+          const now = Date.now();
+          current = f[p + "-discount"].checked && (!start || Date.parse(start) <= now) && (!end || now < Date.parse(end));
+          const boundary = [start, end].map(t => Date.parse(t)).find(t => t > now);
+          if (boundary && f[p + "-discount"].checked)
+            timer = setTimeout(update, Math.min(boundary - now, 2147483647));
+        } catch (error) {
+          $("#" + p + "-preview", root).textContent = error.message;
+          return;
+        }
         $("#" + p + "-preview", root).textContent = money(
           base -
             (current
@@ -587,6 +602,7 @@ export async function show(root, section, _key) {
     await api("/admin/settings", "PUT", next, { "If-Match": String(revision) });
     revision++;
     cfg = next;
+    document.body.dataset.timezone = next.application_timezone;
     note("Saved. New requests use the updated settings.");
   }
   bindForm("#payment-settings", async (d) => {
@@ -637,8 +653,8 @@ export async function show(root, section, _key) {
             enabled: !!d[p + "-discount"],
             kind: d[p + "-kind"],
             value: Number(d[p + "-value"]),
-            start: d[p + "-start"] ? d[p + "-start"] + "Z" : null,
-            end: d[p + "-end"] ? d[p + "-end"] + "Z" : null,
+            start: scheduleInstant(d[p + "-start"], cfg.application_timezone, cfg[p].discount.start),
+            end: scheduleInstant(d[p + "-end"], cfg.application_timezone, cfg[p].discount.end),
           },
         };
       if (
