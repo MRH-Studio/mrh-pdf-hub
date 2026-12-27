@@ -54,6 +54,12 @@ def verify_pdf(origin):
                 "PDF Hub homepage was not served by the configured origin"
             )
         print("Verified PDF Hub homepage and readiness.", flush=True)
+        login = web.get("/admin").raise_for_status()
+        if 'id="admin-login"' not in login.text or "/assets/admin.css" not in login.text:
+            raise RuntimeError("Public origin did not serve the administrator sign-in page")
+        if web.get("/api/admin/overview").status_code != 403:
+            raise RuntimeError("Anonymous administration request was not denied")
+        print("Administrator sign-in and protected API verified.", flush=True)
         web.get("/api/session").raise_for_status()
         writer = PdfWriter()
         writer.add_blank_page(width=240, height=320)

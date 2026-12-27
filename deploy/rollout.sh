@@ -80,6 +80,9 @@ docker run -i --rm --memory 32m --memory-swap 32m --read-only --network none --u
     --cap-add DAC_OVERRIDE --cap-add CHOWN --cap-add FOWNER --security-opt no-new-privileges \
     --mount "type=bind,src=$data,dst=/data/mrh" \
     "mrh-pdf-hub:$sha" bash -s -- /data/mrh < deploy/prepare.sh
+docker run -i --rm --memory 48m --read-only --network none --cap-drop ALL \
+    --security-opt no-new-privileges --mount "type=bind,src=$data,dst=/data/mrh" \
+    "mrh-pdf-hub:$sha" python - < deploy/check_storage.py
 current_main=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
 [[ $current_main == "$sha" ]] || { echo "Main changed during build"; exit 1; }
 unset GH_TOKEN
