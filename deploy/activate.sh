@@ -3,6 +3,7 @@
 check_stack() {
     "$@" up -d --no-build --wait --wait-timeout 300 || return 1
     "$@" exec -T app python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)" || return 1
+    python3 -m deploy.production_guard --verify-running || return 1
     echo "PDF Hub application ready"
     "$@" exec -T app python - < "$release/deploy/public_smoke.py" || return 1
     check_stability "$@" || return 1

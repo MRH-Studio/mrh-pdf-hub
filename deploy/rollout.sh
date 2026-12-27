@@ -72,6 +72,8 @@ if [[ -n $oldids ]]; then
         cmp -s - app/migrate.py ||
         { echo "Migration change requires staged compatibility review"; exit 1; }
 fi
+# Recheck immediately before the first storage-preparation container.
+python3 -m deploy.production_guard
 # The scanned image sees only Project-2. prepare.sh creates missing directories
 # and rejects mismatched ownership instead of changing existing permissions.
 mkdir -p "$data"
