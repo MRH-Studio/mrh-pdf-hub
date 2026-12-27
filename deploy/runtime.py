@@ -145,6 +145,16 @@ def secure_origin(value, *, backend=False):
 
 
 def backend_port(source):
+    # An explicit loopback port takes precedence over the public URL.
+    # Production fixes this in build.yml; retain the legacy fallback elsewhere.
+    explicit = source.get("MRH_PROXY_PORT")
+    if explicit is not None:
+        if not re.fullmatch(r"[0-9]{1,5}", explicit):
+            raise SystemExit("Invalid MRH_PROXY_PORT")
+        port = int(explicit)
+        if not 1024 <= port <= 65535 or port == 4000:
+            raise SystemExit("Reserved or invalid MRH_PROXY_PORT")
+        return port
     value = source.get("MRH_DEPLOY_PUBLIC_ORIGIN")
     return normalize("PUBLIC_ORIGIN", value, backend=True) if value else 18746
 
